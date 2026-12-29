@@ -1,0 +1,28 @@
+{
+  "name": "yourradar-desktop",
+  "version": "1.7.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build": "tsc --noEmit && vite build --base ./",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "lucide-react": "0.469.0",
+    "marked": "15.0.12",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sanitize-html": "^2.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/sanitize-html": "^2.16.0",
+    "electron": "35.7.5",
+    "prettier": "^3.10.3",
+    "typescript": "5.9.3",
+    "vite": "6.4.1"
+  }
+}

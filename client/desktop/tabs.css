@@ -1,0 +1,251 @@
+/* ==========================================================================
+   Rovin Broadsheet Chrome — Top Edition Bar, WSJ Masthead, Section Nav,
+   and Quiet Reading Ribbon (Replaces Admin Sidebar & IDE Tab Bar)
+   ========================================================================== */
+
+.edition-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  user-select: none;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+}
+
+.edition-bar-inner {
+  width: 100%;
+  max-width: calc(var(--page-max) + var(--page-pad) * 2);
+  margin: 0 auto;
+  padding-inline: var(--page-pad);
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 1460px) {
+  .edition-bar-inner {
+    padding-right: max(var(--page-pad), 140px);
+  }
+}
+
+.edition-bar .win-controls {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.edition-bar .reading-menu {
+  position: relative;
+}
+
+.edition-bar button,
+.edition-bar .reading-menu,
+.edition-bar .win-controls {
+  -webkit-app-region: no-drag;
+}
+
+.edition-bar-left,
+.edition-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.edition-bar .dateline {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+}
+
+.edition-bar .sep {
+  height: 13px;
+  width: 1px;
+  background: var(--border);
+  margin-inline: 7px;
+}
+
+.edition-bar .util-link {
+  padding: 5px 9px;
+  gap: 7px;
+}
+.edition-bar .util-icon {
+  padding: 7px;
+}
+.edition-bar .host-pill > span {
+  max-width: 17vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edition-bar .aa-glyph {
+  font-family: var(--book);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.host-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.host-pill i.ok {
+  background: var(--muted);
+}
+
+/* Integrated frameless Windows controls */
+.win-controls {
+  display: flex;
+  align-items: stretch;
+  height: 42px;
+  margin-left: 6px;
+  flex-shrink: 0;
+}
+
+.win-controls button {
+  width: 42px;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 110ms ease,
+    color 110ms ease;
+}
+
+.win-controls button svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 1.5;
+}
+
+.win-controls button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.win-controls button.win-close:hover {
+  background: #b8251e;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   WSJ Masthead & Horizontal Section Navigation
+   ========================================================================== */
+.masthead-shell {
+  background: var(--surface);
+  padding-inline: var(--page-pad);
+  flex-shrink: 0;
+}
+.section-nav {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  border-bottom: 2px solid var(--rule);
+  background: transparent;
+  padding: 0;
+}
+.section-nav .wordmark-inline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+}
+.wordmark-inline button {
+  padding: 0;
+  min-height: 42px;
+  transition: opacity 140ms ease;
+}
+.wordmark-inline button:hover {
+  background: none;
+  opacity: 0.76;
+}
+.wordmark-inline img {
+  width: 39px;
+  height: 39px;
+}
+.wordmark-inline .rovin-type {
+  width: 134px;
+  height: auto;
+  display: block;
+  margin-top: 3px;
+}
+.section-links {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  flex: 1;
+}
+.section-links button {
+  position: relative;
+  padding: 0;
+  letter-spacing: 0.02em;
+}
+.section-links button:nth-last-child(2) {
+  margin-left: auto;
+}
+@media (max-width: 1050px) {
+  .wordmark-inline img {
+    width: 34px;
+    height: 34px;
+  }
+  .wordmark-inline .rovin-type {
+    width: 116px;
+  }
+}
+/* ==========================================================================
+   Quiet Reading Ribbon (Only visible when articles are open)
+   ========================================================================== */
+.reading-ribbon {
+  padding-inline: var(--page-pad);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.reading-ribbon-inner {
+  max-width: var(--page-max);
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+.ribbon-strip {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ribbon-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ribbon-item {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ribbon-item .tab-title {
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  padding: 0;
+  display: block;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

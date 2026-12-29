@@ -1,0 +1,355 @@
+﻿/* node acceptance.cjs <scratch-directory> — fresh profile, two loopback fixtures. */
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+if (!process.versions.electron) {
+  const base = path.resolve(process.argv[2]);
+  fs.mkdirSync(base, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(base, "run-"));
+  console.log(dir);
+  execFileSync(
+    process.execPath,
+    [
+      "node_modules/vite/bin/vite.js",
+      "build",
+      "--base",
+      "./",
+      "--outDir",
+      path.join(dir, "dist"),
+    ],
+    { cwd: __dirname, stdio: "inherit" },
+  );
+  for (const file of [
+    "main.cjs",
+    "hosts.cjs",
+    "direct.cjs",
+    "response.cjs",
+    "pairing.cjs",
+    "update.cjs",
+    "preload.cjs",
+    "package.json",
+    "app.ico",
+  ])
+    fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+  const env = {
+    ...process.env,
+    TEMP: dir,
+    TMP: dir,
+  };
+  for (const key in env)
+    if (/^(YOURRADAR_|ELECTRON_RUN_AS_NODE)/i.test(key)) delete env[key];
+  execFileSync(
+    require("electron"),
+    ["--user-data-dir=" + path.join(dir, "YourRadar"), __filename, dir],
+    { env, stdio: "inherit" },
+  );
+  return;
+}
+const { app } = require("electron");
+const dir = process.argv.at(-1);
+assert(path.basename(dir).startsWith("run-"));
+app.setPath("appData", dir);
+app.setPath("userData", path.join(dir, "YourRadar"));
+app.setPath("sessionData", app.getPath("userData"));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let outage = "",
+  remoteDown = true;
+const threads = [
+  { thread: "main", title: "本周观察" },
+  { thread: "river", title: "河岸档案" },
+];
+async function serve(remote) {
+  const items = [
+    "夜航渡轮恢复运营",
+    "河岸新建三处观景台",
+    "旧车站的最后一班车",
+    "春季列车时刻表公布",
+    "港口试行预约通行",
+    "博物馆延长开放时间",
+  ].map((t, i) => ({
+    id: i + 1,
+    title: (remote ? "远端样报 · " : "") + t,
+    source_name: "城市周刊",
+    summary: "从码头到车站，沿江出行有了新选择。",
+    published_at: "2026-12-29T10:00:00+08:00",
+    selected: i === 0,
+  }));
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost"),
+      route = url.pathname.slice(4);
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const data = JSON.parse(body || "{}");
+    const matches = items.filter((x) =>
+      x.title.includes(url.searchParams.get("q") || ""),
+    );
+    if ((remote && remoteDown) || outage === route) {
+      res.writeHead(502);
+      return res.end("<html>gateway unavailable</html>");
+    }
+    const result =
+      {
+        mobile: {
+          stories: items.slice(0, 1),
+          brief: "江面起雾时，渡轮会临时停航。",
+          opportunities: [],
+          date: "2026-12-29",
+        },
+        news: { items: matches, total: matches.length, sources: [] },
+        "control/config": {
+          engine: "api",
+          agent: "",
+          triage: "",
+          endpoint: "",
+          hasKey: false,
+          managed: false,
+        },
+        "control/agents": { installed: [] },
+        "control/threads": { threads, main: "main" },
+        "control/history": {
+          turns: [
+            {
+              id: 1,
+              source: "user",
+              status: "done",
+              prompt:
+                data.thread === "river" ? "河岸有何变化？" : "本周有什么消息？",
+              reply: "样例回复，未调用模型。",
+            },
+          ],
+        },
+      }[route] ||
+      (/^news\/\d+$/.test(route)
+        ? {
+            ...items[Number(route.split("/")[1]) - 1],
+            content: "岸边灯光逐盏亮起，渡轮缓缓离开码头。\n\n".repeat(48),
+          }
+        : {});
+    res.end(JSON.stringify(result));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return server.address().port;
+}
+async function run(win) {
+  const wc = win.webContents;
+  wc.setBackgroundThrottling(false);
+  const js = (code) => wc.executeJavaScript(code);
+  const report = [];
+  async function shot(name) {
+    await sleep(320);
+    await js("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+    const img = await wc.capturePage();
+    fs.writeFileSync(path.join(dir, name + ".png"), img.toPNG());
+    fs.writeFileSync(
+      path.join(dir, name + "-small.png"),
+      img.resize({ width: 650 }).toPNG(),
+    );
+    console.log(name);
+    report.push(name);
+  }
+  async function wait(code) {
+    for (let i = 0; i < 60; i++) {
+      if (await js(code).catch(() => false)) return;
+      await sleep(90);
+    }
+    throw Error("Timed out " + code);
+  }
+  const find = (css, txt = "") =>
+    "[...document.querySelectorAll(" +
+    JSON.stringify(css) +
+    ")].find(e=>e.getClientRects().length&&e.innerText.includes(" +
+    JSON.stringify(txt) +
+    "))";
+  async function click(css, txt = "") {
+    const el = find(css, txt);
+    await wait("!!" + el + " && !" + el + ".disabled");
+    await js(el + ".scrollIntoView({block: 'nearest'})");
+    await js(el + ".click()");
+    await sleep(180);
+  }
+  async function fill(css, value) {
+    await js(
+      "(()=>{const e=" +
+        find(css) +
+        ';Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' +
+        JSON.stringify(value) +
+        ');e.dispatchEvent(new Event("input",{bubbles:true}))})()',
+    );
+    await sleep(80);
+  }
+  async function key(keyCode, modifiers = []) {
+    win.focus();
+    wc.focus();
+    await sleep(70);
+    for (const type of ["keyDown", "keyUp"])
+      wc.sendInputEvent({ type, keyCode, modifiers });
+    await sleep(210);
+  }
+  const has = (t) =>
+    wait("document.body.innerText.includes(" + JSON.stringify(t) + ")");
+
+  try {
+    await has("夜航渡轮");
+    await shot("01-home");
+    await click(".section-links button", "初筛新闻");
+    await wait("document.querySelectorAll('.wire .result').length===6");
+    await shot("02-wire");
+    await click(".wire .result", "夜航");
+    await has("岸边灯光");
+    await shot("03-article");
+    await key("F");
+    await shot("04-focus");
+    await key("Escape");
+    await key("J");
+    await wait(
+      "document.querySelector('.reader:not([hidden]) h1')?.innerText.includes('河岸')",
+    );
+    await key("K");
+    await key("Escape");
+    await fill("#query", "车站");
+    await wait("document.querySelectorAll('.wire .result').length===1");
+    await shot("05-search");
+    await fill("#query", "");
+    await sleep(350);
+    if (!(await js("!!" + find('[title="历史会话"]'))))
+      await click('[aria-label="对话侧栏"]');
+    await has("本周有什么消息");
+    for (let i = 0; i < 4; i++) {
+      win.focus();
+      await click('[title="历史会话"]');
+      if (await js("!!" + find("button", "河岸档案"))) break;
+    }
+    await shot("06-threads");
+    await click("button", "河岸档案");
+    await has("河岸有何变化");
+    await shot("07-chat");
+    await click('[title="设置"]');
+    await shot("08-settings");
+    await click(".settingNav button", "API");
+    await shot("09-api");
+    await click(".settingNav button", "主机连接");
+    await click("button", "添加主机");
+    await click("summary", "高级连接");
+    await click("summary", "手动连接");
+    await sleep(450);
+    await fill('input[placeholder^="可选"]', "样报二号");
+    await fill(
+      'input[placeholder^="https:"]',
+      "http://127.0.0.1:" + remotePort,
+    );
+    await fill("input[type=password]", "fixture");
+    assert.equal(
+      await js('document.querySelector(".add-direct input").value'),
+      "",
+    );
+    await click("button", "验证并连接");
+    await has("连接失败");
+    // Layout and smooth scrolling can finish after the IPC failure is rendered.
+    // Observe the real hit target, without scrolling the warning into view ourselves.
+    await wait(
+      `(() => {
+        const e = document.querySelector(".host-manager .warning");
+        if (!e) return false;
+        const r = e.getBoundingClientRect();
+        return [r.top + 5, r.bottom - 5].every(y =>
+          e.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+      })()`,
+    );
+    await shot("10-refused");
+    remoteDown = false;
+    await click("button", "验证并连接");
+    await has("远端样报");
+    await shot("11-remote");
+    await click(".host-pill");
+    await click(".computer button", "切换");
+    await has("夜航渡轮");
+    await wait("!document.body.innerText.includes('远端样报')");
+    await shot("12-return");
+    outage = "news/1";
+    await click(".result", "夜航");
+    await has("HTTP 502");
+    await shot("13-error");
+    outage = "";
+    if (await js("!!" + find(".reader .error button")))
+      await click(".reader .error button");
+    await has("岸边灯光");
+    await shot("14-retry");
+    await key("Escape");
+    outage = "news";
+    await click(".section-links button", "初筛新闻");
+    await fill("#query", "观景");
+    await has("HTTP 502");
+    await shot("15-search-error");
+    outage = "";
+    await click(".wire-article .error button");
+    await wait("document.querySelectorAll('.wire .result').length===1");
+    await has("河岸新建");
+    await shot("16-search-retry");
+    win.setSize(940, 640);
+    await click(".host-pill");
+    await shot("17-small");
+    await click(".computer button", "切换");
+    await has("远端样报");
+    await shot("18-small-remote");
+    // Device-local language, even when the active host has Chinese content.
+    const language = '[data-testid="settings-lang-header"] button';
+    await click('[title="设置"]');
+    await click(language, "English");
+    await wait("document.documentElement.lang.startsWith('en')");
+    await has("Settings");
+    await shot("19-english-settings");
+    await key("Escape");
+    await has("远端样报");
+    const noCjkNav = String.raw`(() => {
+      const buttons = [...document.querySelectorAll('.section-links button')];
+      const labels = buttons.map(b => b.innerText.trim() || b.getAttribute("aria-label") || b.title);
+      return labels.length >= 4 && labels.every(text => /[a-z]/i.test(text) && !/[\u3400-\u9fff]/.test(text));
+    })()`;
+    await wait(noCjkNav);
+    await shot("20-english-small");
+    const loaded = new Promise(resolve => wc.once("did-finish-load", resolve));
+    wc.reload();
+    await loaded;
+    await wait(noCjkNav);
+    await has("远端样报");
+    await shot("21-english-restored");
+    await click('[title="Settings"]');
+    await click(language, "简体中文");
+    await wait("document.documentElement.lang.startsWith('zh')");
+    await key("Escape");
+    await has("初筛新闻");
+    await has("远端样报");
+    await shot("22-chinese-restored");
+    fs.writeFileSync(path.join(dir, "passed.json"), JSON.stringify(report));
+    app.exit(0);
+  } catch (e) {
+    await shot("failed");
+    console.error(e.stack || e.message);
+    app.exit(1);
+  }
+}
+let remotePort;
+(async () => {
+  process.env.YOURRADAR_DESKTOP_PORT = String(await serve(false));
+  process.env.YOURRADAR_DESKTOP_TOKEN = "fixture";
+  process.env.YOURRADAR_ATTACHMENTS = path.join(dir, "attachments");
+  remotePort = await serve(true);
+  app.once("browser-window-created", (_, win) =>
+    win.webContents.once("did-finish-load", () => run(win)),
+  );
+  // Resolve dependencies from this checkout without linking the scratch tree to it.
+  const modules = path.join(dir, "node_modules");
+  fs.mkdirSync(modules);
+  for (const pkg of ["marked", "sanitize-html", "qrcode"]) {
+    fs.writeFileSync(
+      path.join(modules, pkg + ".js"),
+      "module.exports = require(" + JSON.stringify(require.resolve(pkg)) + ");",
+    );
+  }
+  require(path.join(dir, "main.cjs"));
+})().catch((e) => {
+  console.error(e.stack || e.message);
+  app.exit(1);
+});
