@@ -9,7 +9,10 @@
 </p>
 
 <p align="center">
-  Windows · Android · Linux Host · <a href="LICENSE">MIT License</a>
+  <a href="https://github.com/artist123487654/Rovin/releases"><img alt="Release" src="https://img.shields.io/github/v/release/artist123487654/Rovin?include_prereleases&style=flat-square&label=release&color=111111&labelColor=555555"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=555555"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Linux-111111?style=flat-square&labelColor=555555">
+  <a href="https://github.com/artist123487654/Rovin/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/artist123487654/Rovin?style=flat-square&color=111111&labelColor=555555"></a>
 </p>
 
 <p align="center">
