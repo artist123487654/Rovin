@@ -1,58 +1,105 @@
-# 管理来源
+# 信源管理指南
 
-先按[配置指南](guide.md#运行命令前)选对主机。下文用 `radar` 表示该实例的命令。示例中的 `SITE_URL`、`FEED_URL`、`API_URL` 和 `SOURCE_ID` 都要换成实际值。发现、试读、添加和抓取都会访问对应网站。
+Rovin 支持三类信息来源：**RSS / Atom 订阅**、**公开 JSON 接口** 和 **本地文章导入**。
 
-## 订阅一个网站
+日常添加或开关订阅可以直接告诉研究 Agent（例如「帮我订阅这个博客的 RSS」），也可以按以下命令行步骤在主机上精确操作（`radar` 的调用环境配置见 [命令行速查](guide.md#6-命令行速查供进阶用户与-agent-使用)）。
 
-1. 查重。用域名、名称或 ID 查询，结果包含停用项。已有同一订阅时直接复用，停用项按需执行 `radar source enable SOURCE_ID`。
-2. 只有网页地址时先发现订阅，再用返回的 RSS 或 Atom 地址试读。已有订阅链接则直接试读。
+> 提示：发现、试读、添加与抓取命令都会向目标站点发起网络请求。
+
+---
+
+## 1. 订阅 RSS / Atom 网站
+
+按「查重 → 发现/试读 → 添加 → 抓取验证」四步操作：
 
 ```text
+# 1. 先查重（包含已停用来源；若已存在可直接 radar source enable SOURCE_ID）
 radar sources --match example.org
-radar source discover SITE_URL
-radar source test FEED_URL
+
+# 2. 若只有网站首页地址，先自动发现订阅链接
+radar source discover https://example.org
+
+# 3. 试读订阅，确认条目数 > 0 且标题正常
+radar source test https://example.org/feed.xml
+
+# 4. 正式添加订阅并记下返回的 SOURCE_ID
+radar source add https://example.org/feed.xml --name "项目动态" --category releases
 ```
 
-3. 确认条目数大于零且首条标题符合预期。用户只要求试读时到此结束。需要订阅时再执行下面的命令，记下返回的 ID。
+添加后会自动随下一轮采集拉取；如需立刻抓取验证：
 
 ```text
-radar source add FEED_URL --name "项目动态" --category releases
-radar sources --match SOURCE_ID
+radar fetch --source SOURCE_ID --force
+radar latest --source SOURCE_ID --limit 3
 ```
 
-4. 添加只保存来源。等下一轮自动采集，或在用户要求立即抓取时执行 `radar fetch --source SOURCE_ID --force`。用 `radar latest --source SOURCE_ID --limit 3` 查入库结果。
+### 日常维护
 
-改名用 `radar source update SOURCE_ID --name "新名称"`。换网址时先试读并添加新源，确认入库后再用 `radar source disable SOURCE_ID` 停用旧源，保留历史。`radar source restore` 会把整份订阅表换回上次修改前的版本。先核对 `sources.previous.json`，避免覆盖其他修改。
+| 操作 | 命令 |
+| --- | --- |
+| 修改显示名称 | `radar source update SOURCE_ID --name "新名称"` |
+| 更换订阅地址 | 先试读并添加新源，确认入库后再 `radar source disable 旧ID`（保留历史文章） |
+| 停用 / 启用来源 | `radar source disable SOURCE_ID` / `radar source enable SOURCE_ID` |
+| 回退整份订阅表 | `radar source restore`（恢复到 `sources.previous.json`，操作前请先核对） |
 
-## 订阅公开 JSON 接口
+---
 
-假设列表在 `data.posts`，每篇包含 `headline`、`link` 和 `id`。保存下面的 UTF-8 文件为 `map.json`，把字段换成实际路径。顶层就是数组时省略 `items`。`title` 和 `url` 必填，另可映射 `id`、`summary`、`date`。
+## 2. 接入公开 JSON 接口
+
+如果目标站点没有 RSS，但提供公开的 JSON 列表接口，只需写一份字段映射文件 `map.json`（UTF-8）：
+
+- `title` 和 `url` 为必填字段；
+- 可选映射 `id`、`summary`、`date`；
+- 若 JSON 顶层本身就是数组，省略 `items` 字段即可；若列表在嵌套路径（如 `data.posts`）下，则填入对应路径。
+
+示例 `map.json`：
 
 ```json
-{"items":"data.posts","title":"headline","url":"link","id":"id"}
+{"items": "data.posts", "title": "headline", "url": "link", "id": "id"}
 ```
+
+试读并添加：
 
 ```text
-radar source test API_URL --json-map map.json
-radar source add API_URL --json-map map.json --name "项目公告"
+radar source test https://api.example.org/posts --json-map map.json
+radar source add https://api.example.org/posts --json-map map.json --name "项目公告"
 ```
 
-映射只支持字段路径。试读结果和添加后的验收方法与 RSS 相同。需要鉴权或额外转换时，用下面的本地导入。
+> 字段映射仅支持直接路径取值。如果接口需要鉴权或复杂数据转换，请使用下方的「导入本地文章」。
 
-## 导入本地文章
+---
 
-让自定义拉取器输出 UTF-8 数组，存为 `items.json`。单次最多 5 MiB，`--file -` 可从标准输入读取。给导入源选一个未被订阅占用的 ID。
+## 3. 导入本地文章（自定义脚本接入）
+
+如果你有自己的爬虫、监控脚本或内部系统，只需把数据整理成 UTF-8 JSON 数组（单次最大 5 MiB，支持 `--file -` 从标准输入读取），即可直接导入 Rovin：
+
+示例 `items.json`：
 
 ```json
-[{"title":"示例版本发布","url":"https://example.org/releases/1","id":"release-1","summary":"新增离线阅读"}]
+[
+  {
+    "title": "示例版本发布",
+    "url": "https://example.org/releases/1",
+    "id": "release-1",
+    "summary": "新增离线阅读支持"
+  }
+]
 ```
 
+预览并导入（为导入源指定一个未被现有订阅占用的 `SOURCE_ID`）：
+
 ```text
+# 1. 先预览，核对有效条目数
 radar import --source custom-demo --name "本地公告" --file items.json --dry-run
+
+# 2. 正式入库
 radar import --source custom-demo --name "本地公告" --file items.json --json
+
+# 3. 核对入库结果
 radar latest --source custom-demo --limit 3
 ```
 
-第一行只预览。核对有效条数后再入库，最后查询标题。缺标题或有效 HTTP(S) 链接的条目会跳过，全部无效时命令失败。稳定 ID 便于修订同一篇文章，省略时按归一化网址去重。
-
-导入不会注册周期订阅，`radar sources` 中看不到它。文章仍按统一保留期清理。需要定期运行拉取器时，另行安排执行和日志检查。
+**注意事项：**
+- 缺少 `title` 或有效 `http(s)` 链接的条目会自动跳过；若全部无效则命令报错。
+- 提供稳定的 `id` 可以在后续更新同一篇文章；省略时按归一化网址自动去重。
+- 本地导入不会注册为周期订阅（`radar sources` 中不显示），但文章同样遵循统一的新闻保留期清理规则。

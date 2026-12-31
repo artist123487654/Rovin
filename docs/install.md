@@ -1,25 +1,105 @@
-# 安装与维护
+# 安装、升级与备份
 
-| 选择 | 识别方式 | 主机数据目录 | 本地端口 |
-| --- | --- | --- | --- |
-| [Windows x64 安装版](#windows-安装版) | `%LOCALAPPDATA%\Programs\Rovin\app\launcher.py` | `%LOCALAPPDATA%\Rovin\Data` | 18787 |
-| [Windows 源码部署](#windows-源码部署) | `%LOCALAPPDATA%\Rovin\app\Rovin.cmd` | `%USERPROFILE%\.yourradar` | 8787 |
-| [Linux 用户模式](#linux-主机) | `~/.local/bin/rovin-host` | `~/.yourradar` | 8787 |
-| [Linux 系统服务](#linux-主机) | `yourradar.service` | `/var/lib/yourradar` | 8787 |
-| [Android](#android) | `dev.rovin.rovin` | 使用配对主机的数据 | 由主机提供 |
+Rovin 采用 **主机（Host）+ 客户端（Client）** 架构：
 
-表中是 0.1.0 Beta 的默认值。已有主机要保留订阅和历史，见[升级与迁移](#升级与迁移)。
+- **日常个人使用**：直接安装 **Windows 安装版** 即可（内置桌面端和本地主机，双击安装、开箱即用）。
+- **手机随身阅读**：安装 **Android APK**，扫码连接你的电脑或 Linux 主机。
+- **24 小时云端/家庭服务器采集**：部署 **Linux 主机**，让电脑和手机都连到这台常开服务器。
 
-## 下载安装包
+---
 
-在 [Rovin Releases](https://github.com/artist123487654/Rovin/releases) 中选择目标版本。以 `v0.1.0-beta` 为例，下载对应的安装包和同一版的 `Installers-SHA256.txt`。
+## 快速选择
 
-| 平台 | 下载文件 |
-| --- | --- |
-| Windows 10/11 x64 | `Rovin-0.1.0-beta-windows-x64-setup.exe` |
-| Android | `Rovin-0.1.0-beta-universal.apk` |
+| 平台 | 推荐方式 | 依赖要求 | 默认端口 | 默认数据目录 |
+| --- | --- | --- | --- | --- |
+| **Windows 10/11 x64** | [安装包（推荐）](#windows-安装版) | 无（内置 Python 与 Electron） | `18787` | `%LOCALAPPDATA%\Rovin\Data` |
+| **Android** | [通用 APK](#android-客户端) | 需连接一台运行中的主机 | 由主机提供 | 保存在主机 |
+| **Linux** | [一键脚本](#linux-主机) | 脚本自动处理 | `8787` | `~/.yourradar` 或 `/var/lib/yourradar` |
+| **Windows（开发者）** | [源码部署](#windows-源码部署) | Python 3.11+、Node.js 24+ | `8787` | `%USERPROFILE%\.yourradar` |
 
-在下载目录用 PowerShell 校验。检查 APK 时将第一行换成 APK 文件名。Linux 可用 `sha256sum` 与清单比对。
+---
+
+## Windows 安装版
+
+1. 前往 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载对应版本的 `Rovin-0.1.0-beta-windows-x64-setup.exe`。
+2. 双击安装（当前用户即可安装，无需管理员权限）。Beta 版暂未购买 Windows 代码签名证书，SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。
+3. 从桌面打开 **Rovin Beta**，进入「设置」确认已连接本地主机。
+4. 关闭桌面窗口后，本地主机仍会留在后台继续为手机提供服务；如需彻底关闭，在开始菜单点击 **「停止 Rovin 主机」**。
+
+> **命令行检查本地主机是否监听（可选）：**
+> ```powershell
+> Test-NetConnection 127.0.0.1 -Port 18787 -InformationLevel Quiet
+> # 返回 True 即表示正常监听
+> ```
+
+---
+
+## Android 客户端
+
+1. 从 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.0-beta-universal.apk` 并在手机上安装（包名 `dev.rovin.rovin`，与旧实验包可并存）。
+2. 在电脑打开 **「设置 → 主机连接 → 连接其他设备」** 生成配对二维码（Linux 主机运行 `yourradar-pair`）。
+3. 在手机打开 Rovin，扫码或粘贴配对邀请码即可完成连接。
+
+> 如果电脑与手机登录在同一个 Tailscale 账号下（且为无标签个人设备），也可以在手机端直接填写主机名或 Tailscale IP 与端口连接。
+
+---
+
+## Linux 主机
+
+从 [GitHub 仓库](https://github.com/artist123487654/Rovin) 拉取目标版本，在仓库根目录选择一种模式运行。安装脚本会自动复用或隔离安装 Python、Node.js 与 OpenCode。
+
+> **需要跨网络访问时**：请先在 Linux 主机安装并登录 Tailscale，然后在下方安装命令末尾加上 `--tailscale`。
+
+### 方式一：系统服务（推荐，适合服务器开机自启）
+
+```bash
+sudo bash install.sh --source "$PWD"
+systemctl is-active yourradar.service
+# 输出 active 表示运行正常
+```
+
+生成手机配对邀请码：
+
+```bash
+yourradar-pair
+```
+
+### 方式二：用户模式（适合个人试用）
+
+```bash
+bash install.sh --user --source "$PWD"
+~/.local/bin/rovin-host
+```
+
+生成手机配对邀请码：
+
+```bash
+~/.local/bin/yourradar-pair
+```
+
+---
+
+## Windows 源码部署
+
+适用于希望直接修改源码或在 Windows 上运行开发版的用户。需预先准备 **Python 3.11+**（含 SQLite FTS5）与 **Node.js 24+**。
+
+在仓库根目录执行：
+
+```powershell
+# 1. 检查依赖环境
+powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action check
+
+# 2. 执行安装
+powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action install -Source .
+```
+
+安装完成后运行 `%LOCALAPPDATA%\Rovin\app\Rovin.cmd` 启动。如需自定义数据目录，传入 `-DataDir`（注意：代码目录与数据目录不可相同或相互嵌套）。
+
+---
+
+## 校验安装包（可选但推荐）
+
+下载安装包时，可同时下载同版本的 `Installers-SHA256.txt`，在下载目录用 PowerShell 校验完整性（校验 APK 时替换第一行文件名即可；Linux 可直接用 `sha256sum -c`）：
 
 ```powershell
 $file = 'Rovin-0.1.0-beta-windows-x64-setup.exe'
@@ -31,85 +111,58 @@ if ($hash -ne $rows[0].Substring(0, 64)) { throw 'SHA-256 不匹配' }
 "SHA-256 OK  $file"
 ```
 
-## Windows 安装版
-
-1. [校验 EXE](#下载安装包) 后双击安装。当前用户即可安装，已带 Python 和 Electron。Beta 尚无 Windows 代码签名，系统可能显示「未知发布者」。
-2. 从桌面「Rovin Beta」打开设置，确认已连到本地主机。要检查监听，可在 PowerShell 运行 `Test-NetConnection 127.0.0.1 -Port 18787 -InformationLevel Quiet`，预期返回 `True`。
-3. 关掉窗口后，主机仍可供手机连接。需要完全退出时，在开始菜单选择「停止 Rovin 主机」。
-
-## Android
-
-1. [校验通用 APK](#下载安装包) 后在手机打开安装。旧实验包可并存，新包首次使用需要配对。
-2. 在电脑「设置 → 主机连接 → 连接其他设备」创建邀请，手机打开设置扫码或粘贴邀请。核对两端的主机名称和订阅。同一 Tailscale 账号下的无标签个人设备也可以用主机名称或 Tailscale IP 和端口直连。
-
-## Linux 主机
-
-从[仓库](https://github.com/artist123487654/Rovin) 取得目标版本，在源码根目录选一种方式。安装器会复用或隔离安装 Python、Node.js 和 OpenCode。要连接 Tailscale 设备，先安装并登录 Tailscale，在所选安装命令末尾加 `--tailscale`。
-
-**用户模式**适合试用。第二条命令启动前台主机，保持终端打开。
-
-```bash
-bash install.sh --user --source "$PWD"
-~/.local/bin/rovin-host
-```
-
-**系统服务**适合开机自启。安装器创建服务账户，第二条命令应返回 `active`。
-
-```bash
-sudo bash install.sh --source "$PWD"
-systemctl is-active yourradar.service
-```
-
-在 Linux 主机生成配对邀请时，用户模式运行 `~/.local/bin/yourradar-pair`，系统模式运行 `yourradar-pair`。在手机上扫码或粘贴邀请，确认显示的主机名称。
-
-## Windows 源码部署
-
-准备 Python 3.11+（含 SQLite FTS5）、Node.js 24+ 和 npm。从选定版本的仓库根目录执行，先检查环境，再安装。
-
-```powershell
-powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action check
-powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action install -Source .
-```
-
-运行 `%LOCALAPPDATA%\Rovin\app\Rovin.cmd`，检查本地主机连接。自定义数据目录用 `-DataDir`，启动前核对 `.rovin-home` 和 `YOURRADAR_HOME`。代码和数据目录不能相同或相互嵌套。
+---
 
 ## 升级与迁移
 
-1. **停机备份**。记下原主机和订阅数。Windows 安装版用开始菜单停止主机，再完整复制数据目录。Linux 系统服务用 `sudo systemctl stop yourradar.service`。源码部署也可用[快照](#源码部署的备份与恢复)。
-2. **原地升级**。Windows 运行新版 EXE，Android 安装同签名、更高构建号的 APK。源码部署在新版源码根目录执行下表对应命令，沿用原目录和参数。
-3. **重新打开**。核对原订阅、历史文章和设备连接。若看到空库，先检查当前主机和数据目录。
+### 原地升级（保留所有数据）
 
-| 源码部署 | 更新命令 |
+1. **先停止主机并备份**：
+   - Windows 安装版：开始菜单点击「停止 Rovin 主机」，复制备份 `%LOCALAPPDATA%\Rovin\Data`。
+   - Linux 系统服务：执行 `sudo systemctl stop yourradar.service`。
+2. **执行升级**：
+   - **Windows 安装版**：直接双击运行新版 EXE。
+   - **Android**：直接覆盖安装新版 APK。
+   - **源码部署**：在新版源码根目录执行对应命令：
+
+| 部署方式 | 升级命令 |
 | --- | --- |
-| Windows | `powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action upgrade -Source .` |
+| Windows 源码版 | `powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action upgrade -Source .` |
 | Linux 用户模式 | `bash deploy/install-server.sh upgrade --user --source "$PWD"` |
 | Linux 系统服务 | `sudo bash deploy/install-server.sh upgrade --source "$PWD"` |
 
-**换机器或从源码版转到安装版**时，两边分别停机备份。新安装不会自动导入旧库。把源数据目录的完整副本放入空的目标数据目录，检查目标账户权限后启动。Windows 跨账户或跨机器要重设模型密钥，原生 CLI 可能需要重新登录。
+3. **重启验收**：打开客户端核对原有订阅、历史新闻与设备连接是否正常。
 
-### 源码部署的备份与恢复
+### 换机器 / 从源码版迁移到安装版
 
-以下命令使用默认目录，在源码根目录运行。自定义目录加 `-DataDir` 或 `--data-dir`。Linux 用户模式去掉 `sudo`，加 `--user` 并选用自己可写的路径。
+新安装不会自动导入旧版目录。请按以下步骤操作：
 
-| 平台 | 创建快照 |
-| --- | --- |
-| Windows | `powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action backup -Output .\rovin-backup.tar.gz` |
-| Linux 系统服务 | `sudo bash deploy/install-server.sh backup --output /var/backups/yourradar/manual.tar.gz` |
+1. 两边都先停止主机，分别备份数据目录。
+2. 将旧主机的**完整数据目录内容**复制到新主机的空数据目录中，确保运行账户有读写权限。
+3. 启动新主机并核对数据。注意：Windows 下模型密钥由当前系统账户的 DPAPI 加密保护，跨机器或跨账户迁移后需要在「设置」中重新填入 API Key（本机 CLI 也可能需要重新登录）。
 
-归档和同名 `.sha256` 一起保存。恢复会替换目标数据，先另存当前目录。以下为恢复命令。
+### 源码部署的快照备份与恢复
+
+在源码根目录运行（自定义数据目录时附加 `-DataDir` 或 `--data-dir`）：
 
 ```powershell
+# Windows 备份与恢复
+powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action backup -Output .\rovin-backup.tar.gz
 powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action restore -BackupFile .\rovin-backup.tar.gz -Sha256 .\rovin-backup.tar.gz.sha256 -Force
 ```
 
 ```bash
+# Linux 系统服务备份与恢复（用户模式去掉 sudo 并加 --user）
+sudo bash deploy/install-server.sh backup --output /var/backups/yourradar/manual.tar.gz
 sudo bash deploy/install-server.sh restore --backup /var/backups/yourradar/manual.tar.gz --sha256 /var/backups/yourradar/manual.tar.gz.sha256 --force
 ```
 
-仅需退回上一版代码且保留了 `.previous` 时，改用 Windows 脚本的 `-Action rollback` 或 Linux 脚本的 `rollback`。恢复后再检查服务和数据。
+> 备份归档请连同同名的 `.sha256` 文件一起妥善保管。如果仅需回退上一版代码，可将命令中的动作改为 `rollback`。
+
+---
 
 ## 卸载
 
-- Windows 安装版先停止主机，再从系统应用列表卸载 Rovin。数据目录会保留。
-- Android 卸载应用即可，主机数据保留。设备不再使用时，可在主机撤销授权。
-- Linux 系统服务用 `sudo systemctl disable --now yourradar.service` 停用并取消自启。程序和数据仍留在原目录。
+- **Windows 安装版**：先在开始菜单点击「停止 Rovin 主机」，再到系统「已安装的应用」中卸载 Rovin。卸载**不会删除**数据目录。
+- **Android**：直接卸载应用即可，主机数据不受影响。如设备不再使用，可在主机端撤销该设备授权。
+- **Linux 系统服务**：运行 `sudo systemctl disable --now yourradar.service` 停止并取消开机自启（程序与数据目录保留，需彻底清理时手动删除）。

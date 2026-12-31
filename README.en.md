@@ -1,139 +1,248 @@
-<h1 align="center">
-  <img alt="Rovin" src="docs/images/masthead.svg" width="224">
-</h1>
+<p align="center">
+  <img alt="Rovin" src="docs/images/masthead.svg" width="240">
+</p>
 
 <h3 align="center">A private newspaper, edited for you every day.</h3>
 
-<p align="center"><em>Personal. Proactive. Self-hosted.</em></p>
-
-**Discover things that matter to you before you know what to search for.**
-
-Rovin gives you a research agent that edits your own daily paper. Tell it what you're building, where you're stuck, and which questions you want to keep open. It reads news, papers, and open-source release notes with those questions in mind, checks the sources, and writes up the few things worth your time.
-
 <p align="center">
-  Windows · Android · Linux Host · <a href="LICENSE">MIT</a> &nbsp; / &nbsp;
-  <a href="#get-started">Get started</a> · <a href="#running-costs">Running costs</a> · <a href="README.md">简体中文</a>
+  <strong>Personal · Proactive · Self-hosted</strong>
 </p>
 
 <p align="center">
-  <img alt="One edition of Rovin on Windows and Android, with highlights, a daily brief, and a research lead" src="docs/images/rovin.png" width="100%">
+  Windows · Android · Linux Host · <a href="LICENSE">MIT License</a>
 </p>
-
-## Why Rovin?
-
-Search starts with a query. A feed starts with a source you know. Sometimes the person who solved your problem works in a field you've never thought to follow.
-
-Say you're building a media library for designers. To preview a single image, they have to download a multi-gigabyte ZIP archive from the office NAS. You mention it to your agent and get back to work.
-
-A few days later, you might find this in your morning paper.
-
-> **Daily Brief · An open-source comic reader might solve your preview problem**
->
-> This reader can now open a comic on a remote server and download just the page you're reading. I checked the code. It reads the directory at the end of the ZIP file, then fetches the bytes for a single image.
->
-> Your designers use ZIP files too. I'd check whether the office NAS can serve a byte range. If it can, you could show a preview without downloading the whole archive.
-
-You probably wouldn't subscribe to a comic reader's release notes. You'd want to see that code.
-
-## Your personal editor
-
-Imagine you're researching a stock. The company supplies liquid cooling equipment to data centers, and you're tracking a large order due by year-end. The most useful news this week comes from a local utility. It never mentions the company.
-
-> **Opportunities · A power delay at the new data center puts December deliveries in question**
->
-> The utility moved the power connection for Phase 2 to January. I went back to last month's contract award. The supplier won work on both phases.
->
-> Phase 1 is still on schedule. The missing piece is which phase gets the December shipment. I'll check the customer's construction updates and the supplier's announcements again next week.
-
-<sub>Both excerpts are fictional examples of what a research brief can look like.</sub>
-
-Write about your projects and open questions in *About Me*, or tell the agent in a conversation. Rovin groups reports about the same event and screens them against your interests. With automatic research enabled, your agent can pick up a lead, look up earlier coverage, and check the original sources.
-
-New findings go into the *Daily Brief*. In *Opportunities*, the agent can keep a longer-running idea alongside the evidence against it and what would settle the question. Open the sources and pick up the conversation whenever you like.
 
 <p align="center">
-  <img alt="Checking sources side by side and scheduling a follow-up in the Windows app" src="docs/images/desktop-chat.png" width="100%">
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#core-capabilities">Core Capabilities</a> ·
+  <a href="#how-it-works">How It Works</a> ·
+  <a href="#running-costs">Running Costs</a> ·
+  <a href="docs/guide.md">Guide (ZH)</a> ·
+  <a href="README.md">简体中文</a>
 </p>
-
-## Built to evolve
-
-If that utility notice nearly slipped through, your agent can change how it works next time.
-
-- **Find a better source.** Discover the local utility's feed, sample it, and subscribe if it covers the right projects. The agent can also connect public JSON feeds and retire sources that mostly repeat other coverage.
-- **Look at what got filtered out.** If screening by company name missed the customer's construction updates, the agent can revise its instructions to include project names, customers, and delivery milestones.
-- **Come back when the evidence changes.** The agent can leave research notes, schedule a one-off or recurring check, and update its assessment with an explanation of what changed.
-
-You can edit those notes and subscriptions yourself, or just say, “We've shipped this project. From now on, only flag compatibility issues.”
-
-<details>
-<summary>See the daily brief and news feed on Android</summary>
 
 <p align="center">
-  <img alt="Expanded daily brief on Android in dark mode" src="docs/images/mobile-home-dark.png" width="38%">
-  <img alt="Android news feed in dark mode" src="docs/images/mobile-news-dark.png" width="38%">
+  <img alt="Rovin on Windows and Android: Daily Highlights, Daily Brief, and Opportunities" src="docs/images/rovin.png" width="100%">
 </p>
 
-</details>
+---
 
-## Make it yours
+Thousands of articles, papers, and open-source releases land on the internet every day. Only a handful actually matter to what you are building, researching, or deciding right now.
 
-**Run your own host.** The Windows app includes one. You can also run Rovin on an always-on Linux server. Connect your Android phone to the running host to share the same articles, notes, and conversations.
+**Rovin is an agent-driven personal intelligence and reading system.** Tell it what you are working on, what you care about, and which open questions deserve follow-up. It reads across your sources in the background, surfaces meaningful leads, cross-checks original reporting, and edits a calm, focused newspaper just for you.
 
-**Bring your own models.** Use an inexpensive model for screening and translation. For research and chat, connect an existing Codex, Claude Code, Cursor Agent, or OpenCode login on the host, or bring your own API key through OpenCode.
+**Discover what matters before you know what to search for.**
 
-**Choose what you share.** The screening model receives candidate stories, instructions, and a separate summary of your interests. Your full *About Me* profile stays on the host. A cloud provider may receive notes or conversations your research agent reads. [How Rovin handles data](docs/privacy.md)
+---
 
-## Get started
+## Core Capabilities
 
-[0.1.0 Beta · Windows x64 installer and universal Android APK](https://github.com/artist123487654/Rovin/releases) · [Linux host](docs/install.md#linux-主机) · [Install with an agent](AGENTS.md)
+### Beyond Subscriptions
 
-Rovin includes [20 public feeds](core/tools/radar/sources.json). Automatic collection is off by default. [Enable collection](docs/guide.md#只读原文) to read the originals without a model key. For a personal brief, [connect a model and research agent](docs/guide.md#模型与偏好).
+Traditional RSS readers collect feeds and leave the reading to you. Rovin goes further by understanding how incoming information connects to your context.
 
-<details>
-<summary>Copy this request to an agent with access to your device</summary>
+- **Discover** — Surface leads from news, papers, official notices, and open-source releases that relate to your active projects and interests, without brittle keyword rules.
+- **Research** — Cross-check multiple sources, look up historical coverage, preserve citations, and record counter-evidence before drawing conclusions.
+- **Follow** — Schedule one-off or recurring follow-ups on unresolved questions, and update conclusions when new evidence arrives.
+- **Adapt** — As your work shifts, your agent can add or disable sources, refine screening criteria, and update research notes automatically.
 
-```text
-Install Rovin from https://github.com/artist123487654/Rovin
-Read AGENTS.md in the repository root first. Keep my existing feeds and data.
-Launch the app and check the host connection.
+> **Example:** Suppose you are tracking year-end deliveries from a data-center cooling supplier. A keyword feed only watches the supplier's name. Rovin spots a local utility notice delaying power to a new facility, links it to last month's contract award, flags the delivery risk for you, and schedules a follow-up check next week.
+
+You don't have to maintain complex filter rules. Tell the agent what you're working on and let it handle the rest.
+
+### Your Personal Editor
+
+Rovin organizes information by depth of analysis across four distinct reading spaces:
+
+| Space | Purpose | Best for |
+| --- | --- | --- |
+| **Highlights** | High-priority stories distilled from the day's stream | Your first 3 minutes of the day |
+| **Daily Brief** | Agent-researched, cross-checked items linked to your context | Understanding the full picture and next steps |
+| **Opportunities** | Technical shifts, research leads, and market changes with counter-evidence | Long-horizon tracking and decision making |
+| **News Feed** | AI-screened candidates plus full-library browsing and search | Reading originals, searching by source, or auditing drops |
+
+No brief is a dead end. Open the original article side by side, ask follow-up questions in the agent sidebar, add your own judgment, or tell it to re-check the story next week.
+
+<p align="center">
+  <img alt="Rovin Desktop: reading an article alongside the Research Agent sidebar" src="docs/images/desktop-chat.png" width="100%">
+</p>
+
+### A Newspaper That Evolves With You
+
+Rovin's agent is not just a chat box—it has native tools to operate the entire system:
+
+- **Manage sources** — Discover RSS/Atom feeds, connect public JSON endpoints, and disable noisy or duplicate feeds.
+- **Calibrate screening** — Audit dropped items and refine screening criteria when important signals nearly slip through.
+- **Maintain living context** — Keep your *About Me* profile and workdesk notes up to date so the paper adapts as your priorities change.
+
+---
+
+## How It Works
+
+Rovin separates **high-throughput screening** from **deep research**, assigning each layer to the right class of model.
+
+```mermaid
+flowchart TD
+    A["RSS / Atom / JSON / Local Import"] --> B["Collection & Event Deduplication"]
+    B --> C["Local News Library (SQLite + FTS5)"]
+    C --> D["Lightweight AI Screening & Translation"]
+    D --> E["Research Agent (Deep Investigation & Editing)"]
+    P["About Me / Interests / Active Radar"] --> D
+    P --> E
+    E --> F["Highlights"]
+    E --> G["Daily Brief"]
+    E --> H["Opportunities"]
+    E --> I["Scheduled Follow-ups"]
+    I --> E
+    E -.-> J["Refine Sources & Screening Rules"]
+    J -.-> B
+    J -.-> D
 ```
 
-</details>
+- **Lightweight models** (e.g., Qwen Flash, DeepSeek Flash) process thousands of candidate stories per day for relevance filtering, priority grading, and title translation.
+- **Research agents** (Codex, Claude Code, Cursor Agent, OpenCode) only inspect the small set of high-signal candidates, spending reasoning budget on verification, synthesis, and follow-up.
 
-## Running costs
+---
 
-| Daily use | Estimated model cost for 30 days (CNY) |
+## Bring Your Own Agent
+
+Rovin does not lock you into a single provider or require a separate AI subscription. Reuse the agent already installed on your host, or bring your own API keys:
+
+| Agent / Model | Integration | Role |
+| --- | --- | --- |
+| **Codex** | Uses your logged-in local CLI on the host | Deep research, chat, and system management |
+| **Claude Code** | Uses your logged-in local CLI on the host | Deep research, chat, and system management |
+| **Cursor Agent** | Uses your logged-in local CLI on the host | Deep research, chat, and system management |
+| **OpenCode** | Native agent runtime with any OpenAI-compatible API | Deep research and headless server setups |
+| **Qwen / DeepSeek / OpenAI-compatible APIs** | Base URL + model + API key | Low-cost screening, translation, and lightweight research |
+
+Screening and research models are configured independently. You can also skip model setup entirely and use Rovin as a clean, self-hosted RSS reader.
+
+---
+
+## Read Anywhere
+
+**Research on desktop. Read on mobile.**
+
+Rovin uses a clean **Host + Client** architecture. Every client connects to your chosen host and shares one news library, research notes, bookmarks, and chat history.
+
+<p align="center">
+  <img alt="Android dark mode: Daily Brief" src="docs/images/mobile-home-dark.png" width="38%">&nbsp;&nbsp;
+  <img alt="Android dark mode: Screened News Feed" src="docs/images/mobile-news-dark.png" width="38%">
+</p>
+
+| Platform | Role | Notes |
+| --- | --- | --- |
+| **Windows 10/11 x64** | Desktop client + built-in local host | Ready out of the box; host stays available for mobile even after closing the window |
+| **Android** | Standalone mobile client (light & dark themes) | Pair via QR code or connect over Tailscale |
+| **Linux** | Always-on self-hosted background host | Ideal for home servers, NAS boxes, or cloud VMs |
+
+Connect over LAN or **Tailscale** without exposing ports to the public internet.
+
+---
+
+## Running Costs
+
+**Process thousands of stories a day for a couple of dollars a month.**
+
+| Usage Profile | Estimated Monthly Model Cost (30 days) |
 | --- | ---: |
-| Collect RSS feeds and read the originals | ¥0 |
-| Screen 2,000 story groups with Qwen Flash | About ¥7–8 |
-| Add four rounds of research with DeepSeek Flash | About ¥11–15 total |
+| RSS collection & original reading only | **¥0 ($0)** |
+| Qwen Flash screening 2,000 story groups/day | **~¥7–8 (~$1)** |
+| Screening + 4 DeepSeek Flash research rounds/day | **~¥11–15 (~$1.5–2)** |
 
-Several articles about one event can form a single group. These estimates use a small sample from December 2026. Costs vary with the model, article length, and cache hit rate. Chat, translation, search tools, and server rental are extra. [See the calculations](docs/cost.md)
+<sub>Estimated from Dec 2026 sample runs. Actual costs depend on model pricing, article length, research frequency, and prompt cache hit rate; excludes ad-hoc chat, translation, external search tools, and server hosting. See [cost breakdown](docs/cost.md).</sub>
 
-- **Storage.** At 2,000 articles a day, 90 days of titles and summaries take about 437 MiB. Full text, conversations, and backups take additional space.
-- **Bandwidth.** Polling 20 feeds hourly would use about 18 MB a day if each fetch returned the full feed at the sizes we sampled.
-- **Memory.** The Python process peaked at about 43 MiB in a simulated screening test. The desktop app, browser, and research agent use additional memory.
+- **Storage**: ~**437 MiB** for 90 days of titles & summaries at 2,000 articles/day.
+- **Bandwidth**: ~**18 MB/day** for 20 feeds polled hourly.
+- **Memory**: ~**43 MiB** peak Python host footprint during simulated screening (desktop UI and external agents separate).
+
+The built-in **Activity** view breaks down token usage across screening, automatic research, and chat, and lets you inspect or stop background runs at any time.
 
 <details>
-<summary>See model usage and background tasks in Activity</summary>
-
-Activity shows separate usage totals for screening, automatic research, and chat. On Windows, you can also inspect and stop running background tasks.
+<summary>View Activity & Usage Statistics on Windows and Android</summary>
 
 <table>
   <tr>
-    <td width="72%" valign="top"><img alt="Activity and recent background tasks on Windows" src="docs/images/desktop-stats.png" width="100%"></td>
-    <td width="28%" valign="top"><img alt="Usage breakdown on Android" src="docs/images/mobile-stats.png" width="100%"></td>
+    <td width="72%" valign="top"><img alt="Windows Activity & background tasks" src="docs/images/desktop-stats.png" width="100%"></td>
+    <td width="28%" valign="top"><img alt="Android Activity & usage details" src="docs/images/mobile-stats.png" width="100%"></td>
   </tr>
 </table>
 
 </details>
 
-## Documentation
+---
 
-[Installation, upgrades and backups](docs/install.md) · [Models and preferences](docs/guide.md#模型与偏好) · [Connect a phone](docs/guide.md#连接设备) · [Sources](docs/sources.md) · [Scheduled research](docs/guide.md#自动任务)
+## Your Data. Your Rules.
 
-[Privacy](docs/privacy.md) · [Troubleshooting](docs/troubleshooting.md) · [Development](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+- **Self-hosted by default** — News, feeds, notes, bookmarks, and chats live on your host.
+- **Bring your own keys** — Protected by Windows DPAPI on desktop and `0600` file permissions on Linux.
+- **Privacy boundary for screening** — The screening model only sees candidate stories, prompts, and a separate short interest summary; your full *About Me* stays on the host for your research agent.
+- **Explicit automation controls** — Automatic collection starts paused on fresh installs; every job can be paused or canceled anytime.
+- **Works without AI** — Ships with [20 starter public feeds](core/tools/radar/sources.json) so you can start reading immediately.
+
+See [Data & Privacy](docs/privacy.md) for full details.
 
 ---
 
-<sub>Most guides are in Chinese. Screenshots show the Windows and Android apps with sample data. Both support English and Simplified Chinese. · <a href="LICENSE">MIT License</a> · <a href="THIRD_PARTY.md">Third-party notices</a></sub>
+## Quick Start
+
+Current release: **v0.1.0 Beta** · Download from [GitHub Releases](https://github.com/artist123487654/Rovin/releases).
+
+| Platform | Installation | Notes |
+| --- | --- | --- |
+| **Windows 10/11 x64** | Run `Rovin-0.1.0-beta-windows-x64-setup.exe` | Bundles Python and Electron—no external runtime needed |
+| **Android** | Install `Rovin-0.1.0-beta-universal.apk` | Scan the pairing QR code from your Windows or Linux host |
+| **Linux Host** | Run `bash install.sh --user` or `sudo bash install.sh` | Sets up runtime & service automatically ([install guide](docs/install.md#linux-主机)) |
+
+After installing, open **Settings → Collection & Analysis** and turn on automatic collection to start reading. Enable screening and research models whenever you are ready.
+
+### Let Your Agent Install It
+
+Rovin ships a dedicated agent runbook in [AGENTS.md](AGENTS.md). Hand this prompt to any computer-using agent:
+
+```text
+Install Rovin for me.
+
+Repository: https://github.com/artist123487654/Rovin
+
+Read AGENTS.md in the repository root first, then install, start, and verify host connectivity
+for this machine. If an older installation exists, preserve all existing subscriptions and data.
+```
+
+---
+
+## Documentation
+
+> Note: Detailed guides in `docs/` are currently maintained in Simplified Chinese.
+
+- [Install, Upgrade & Backup](docs/install.md)
+- [Configuration & Usage Guide](docs/guide.md)
+- [Managing Sources (RSS, JSON, Local Import)](docs/sources.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Cost & Resource Breakdown](docs/cost.md)
+- [Data & Privacy](docs/privacy.md)
+- [Agent Install & Maintenance Runbook](AGENTS.md)
+- [Architecture & Development](ARCHITECTURE.md)
+- [Changelog](CHANGELOG.md)
+
+---
+
+## Philosophy
+
+The internet has never lacked information. What is scarce is the ability to notice what actually matters to you.
+
+Rovin turns information gathering from an endless manual chore into a quiet background research process.
+
+**Let your agent read more, so you can read less.**
+
+---
+
+## License
+
+Rovin is open source under the [MIT License](LICENSE). Third-party notices are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+<p align="center">
+  <strong>Rovin</strong><br>
+  <em>Less noise. More discovery.</em>
+</p>

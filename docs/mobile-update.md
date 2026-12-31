@@ -1,6 +1,6 @@
 # Android 签名和升级验证
 
-安装客户端见[Android 安装](install.md#android)。以下步骤用于构建和核对发布包。
+安装客户端见[Android 安装](install.md#android-客户端)。以下步骤用于构建和核对发布包。
 
 ## 构建
 
