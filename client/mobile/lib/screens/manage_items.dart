@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/mobile_controller.dart';
+import '../theme.dart';
 
 Future<void> manageItems(
   BuildContext context,
@@ -23,9 +24,12 @@ Future<void> manageItems(
     useSafeArea: true,
     builder: (sheet) => StatefulBuilder(
       builder: (ctx, update) => SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: .72,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * .72,
+          ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
@@ -56,8 +60,9 @@ Future<void> manageItems(
                   ),
                 ],
               ),
-              Expanded(
+              Flexible(
                 child: ListView.builder(
+                  shrinkWrap: true,
                   itemCount: items.length,
                   itemBuilder: (_, i) => CheckboxListTile(
                     value: chosen.contains(i),
@@ -76,13 +81,33 @@ Future<void> manageItems(
                   ),
                 ),
               ),
-              FilledButton(
-                onPressed: chosen.isEmpty
-                    ? null
-                    : () => Navigator.pop(ctx, true),
-                child: Text(label),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: chosen.isEmpty
+                        ? null
+                        : () => Navigator.pop(ctx, true),
+                    style: TextButton.styleFrom(
+                      foregroundColor: saved
+                          ? AppPalette.of(ctx).accent
+                          : AppPalette.of(ctx).coral,
+                    ),
+                    icon: Icon(
+                      saved
+                          ? Icons.bookmark_remove_outlined
+                          : Icons.delete_outline_rounded,
+                      size: 18,
+                    ),
+                    label: Text(label),
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -108,23 +133,27 @@ Future<void> manageItems(
     await apply(false);
     if (context.mounted) {
       final loc = l10n(context);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(loc.plural('已处理 {0} 条', chosen.length)),
-          action: SnackBarAction(
-            label: loc.text('撤销'),
-            onPressed: () async {
-              try {
-                await apply(true);
-              } catch (_) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text(loc.text('无法撤销，请检查主机连接'))),
-                );
-              }
-            },
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            persist: false,
+            behavior: SnackBarBehavior.fixed,
+            content: Text(loc.plural('已处理 {0} 条', chosen.length)),
+            action: SnackBarAction(
+              label: loc.text('撤销'),
+              onPressed: () async {
+                try {
+                  await apply(true);
+                } catch (_) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(loc.text('无法撤销，请检查主机连接'))),
+                  );
+                }
+              },
+            ),
           ),
-        ),
-      );
+        );
     }
   } catch (_) {
     if (context.mounted) {

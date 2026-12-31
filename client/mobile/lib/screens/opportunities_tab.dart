@@ -9,6 +9,7 @@ import '../models/mobile_models.dart';
 import '../services/mobile_controller.dart';
 import '../theme.dart';
 import 'opportunity_detail_screen.dart';
+import 'research_memo.dart';
 
 class OpportunitiesTab extends StatefulWidget {
   const OpportunitiesTab({
@@ -33,7 +34,7 @@ class _OpportunitiesTabState extends State<OpportunitiesTab> {
     final ctrl = widget.controller;
 
     return AnimatedBuilder(
-      animation: ctrl,
+      animation: Listenable.merge([ctrl, reading]),
       builder: (context, _) {
         final active = ctrl.activeOpportunities;
         final archived = ctrl.archivedOpportunities;
@@ -55,80 +56,99 @@ class _OpportunitiesTabState extends State<OpportunitiesTab> {
                 ),
             ],
           ),
-          body: RefreshIndicator(
-            color: p.accent,
-            backgroundColor: p.surface,
-            onRefresh: ctrl.refreshHome,
-            child: isEmpty
-                ? _buildEmpty(context, p, ctrl)
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 28),
-                    children: [
-                      if (active.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
-                          child: Text(
-                            loc.text('当前没有未归档机会'),
-                            style: TextStyle(color: p.muted, fontSize: 13.5),
+          body: Column(
+            children: [
+              if (ctrl.isConfigured) EditionBar(ctrl),
+              Expanded(
+                child: RefreshIndicator(
+                  key: ValueKey(ctrl.editionDate),
+                  color: p.accent,
+                  backgroundColor: p.surface,
+                  onRefresh: ctrl.refreshHome,
+                  child: ctrl.loadingHome && ctrl.homePayload == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : isEmpty
+                      ? _buildEmpty(context, p, ctrl)
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            reading.gap(context),
+                            0,
+                            reading.gap(context),
+                            28,
                           ),
-                        )
-                      else
-                        for (var i = 0; i < active.length; i++) ...[
-                          _OpportunityRow(
-                            opportunity: active[i],
-                            onTap: () => _openDetail(context, active[i]),
-                          ),
-                          if (i != active.length - 1)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 20),
-                              child: Divider(height: 0.7),
-                            ),
-                        ],
-                      if (archived.isNotEmpty) ...[
-                        const Divider(height: 0.7),
-                        InkWell(
-                          onTap: () =>
-                              setState(() => _showArchived = !_showArchived),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    loc.text('已归档 ({0})', [archived.length]),
-                                    style: TextStyle(
-                                      color: p.muted,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                          children: [
+                            if (active.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 16,
+                                  bottom: 20,
+                                ),
+                                child: Text(
+                                  loc.text('当前没有未归档机会'),
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: 13.5,
                                   ),
                                 ),
-                                Icon(
-                                  _showArchived
-                                      ? Icons.keyboard_arrow_up_rounded
-                                      : Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                  color: p.muted,
+                              )
+                            else
+                              for (var i = 0; i < active.length; i++)
+                                ResearchMemoRow(
+                                  opportunity: active[i],
+                                  divider: i > 0,
+                                  onTap: () => _openDetail(context, active[i]),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (_showArchived)
-                          for (var i = 0; i < archived.length; i++) ...[
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 20),
-                              child: Divider(height: 0.7),
-                            ),
-                            _OpportunityRow(
-                              opportunity: archived[i],
-                              onTap: () => _openDetail(context, archived[i]),
-                            ),
+                            if (archived.isNotEmpty) ...[
+                              const Divider(height: 0.7),
+                              InkWell(
+                                onTap: () => setState(
+                                  () => _showArchived = !_showArchived,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          loc.text('已归档 ({0})', [
+                                            archived.length,
+                                          ]),
+                                          style: TextStyle(
+                                            color: p.muted,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        _showArchived
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 18,
+                                        color: p.muted,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (_showArchived)
+                                for (var i = 0; i < archived.length; i++)
+                                  ResearchMemoRow(
+                                    opportunity: archived[i],
+                                    compact: true,
+                                    divider: i > 0,
+                                    onTap: () =>
+                                        _openDetail(context, archived[i]),
+                                  ),
+                            ],
                           ],
-                      ],
-                    ],
-                  ),
+                        ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -162,70 +182,18 @@ class _OpportunitiesTabState extends State<OpportunitiesTab> {
       );
     }
     return QuietPage(
-      title: loc.text(ctrl.homeError == null ? '还没有新机会' : '无法同步机会'),
+      title: loc.text(
+        ctrl.homeError == null
+            ? (ctrl.isArchive ? '这一天没有新增机会' : '还没有新机会')
+            : '无法同步机会',
+      ),
       body: ctrl.homeError == null
           ? loc.text('有了值得跟进的线索，你可以在这里回顾进展。')
           : loc.message(ctrl.homeError!),
+      refreshAction: true,
       label: loc.text('刷新'),
       action: ctrl.refreshHome,
       icon: Icons.lightbulb_outline_rounded,
-    );
-  }
-}
-
-class _OpportunityRow extends StatelessWidget {
-  const _OpportunityRow({required this.opportunity, required this.onTap});
-
-  final MobileOpportunity opportunity;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    final loc = l10n(context);
-    final archived = opportunity.isArchived;
-    final rel = loc.relativeIso(opportunity.updatedAt);
-    final metaParts = <String>[
-      if (opportunity.kind.isNotEmpty) opportunity.kind,
-      loc.opportunityStatusLabel(opportunity.status),
-      if (rel.isNotEmpty) rel,
-      if (opportunity.storyIds.isNotEmpty)
-        loc.plural('关联 {0} 条', opportunity.storyIds.length),
-    ];
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: reading.gap(context),
-          vertical: 22,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (metaParts.isNotEmpty) ...[
-              Text(
-                metaParts.join('  ·  '),
-                style: TextStyle(color: p.muted, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-            ],
-            Text(
-              opportunity.title,
-              style: reading.title(archived ? p.secondary : p.ink),
-            ),
-            if (opportunity.thesis.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                opportunity.thesis,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: reading.subtitle(p.summary),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

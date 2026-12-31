@@ -30,7 +30,18 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { control, Config, Markdown, message, engines } from "./shared";
+import {
+  modelCacheKey,
+  modelCatalogCache,
+  NATIVE_DEFAULT_MODEL,
+} from "./modelConfig";
 import { RunningTime, WorkItem, WorkLog, duration } from "./WorkLog";
+import {
+  compactTokens,
+  formatTurnTime,
+  summarizeUsage,
+  type TurnUsage,
+} from "./usageFormat";
 import { useI18n, type I18nKey } from "./i18n";
 
 const APPROVAL_TITLE_KEYS: Record<string, I18nKey> = {
@@ -104,35 +115,85 @@ interface Turn {
   reply: string;
   activity?: {
     started: number;
+    retry?: { count: number; http?: string };
     elapsed?: number;
     tools: Record<string, WorkItem>;
     model: string;
-    usage?: {
-      totalTokens: number;
-      promptTokens: number;
-      completionTokens: number;
-    };
+    usage?: TurnUsage;
   };
 }
 function citationTitle(q: string) {
   return (
     q.match(/^\[新闻 #\d+ · (.+)，可用 radar read \d+ 查阅\]$/)?.[1] ||
     q.match(/^\[机会 \d+ · (.+?)\] /)?.[1] ||
-    q.match(/^\[(?:Story|News) #\d+ · (.+?)(?:,|，)\s*use radar read \d+.*\]$/i)?.[1] ||
+    q.match(
+      /^\[(?:Story|News) #\d+ · (.+?)(?:,|，)\s*use radar read \d+.*\]$/i,
+    )?.[1] ||
     q.match(/^\[Opportunity \d+ · (.+?)\] /i)?.[1] ||
     q
   );
 }
+function CopyMessage({
+  text,
+  prompt = false,
+}: {
+  text: string;
+  prompt?: boolean;
+}) {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (status === "idle") return;
+    const timer = window.setTimeout(() => setStatus("idle"), 1600);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const label =
+    status === "idle"
+      ? t(prompt ? "chat.copy.prompt" : "chat.copy.reply")
+      : t(status === "copied" ? "chat.copy.copied" : "chat.copy.failed");
+  return (
+    <button
+      className="copy"
+      title={label}
+      aria-label={label}
+      onClick={async () => {
+        try {
+          await window.radar.copy(text);
+          setStatus("copied");
+        } catch {
+          setStatus("failed");
+        }
+      }}
+    >
+      {status === "copied" ? <Check /> : <Copy />}
+      {status !== "idle" && (!prompt || status === "failed") && label}
+    </button>
+  );
+}
+
 function Reply({ row, profile }: { row: Turn; profile: () => void }) {
-  const { t, isEn, formatNumber } = useI18n();
-  const [copied, set] = useState(false);
-  const [copyError, setCopyError] = useState(false);
+  const { t, locale, isEn, formatNumber } = useI18n();
   const a = row.activity;
   const tools = Object.values(a?.tools || {});
-  const usage = a?.usage;
-  const tokens =
-    usage?.totalTokens ||
-    (usage?.promptTokens || 0) + (usage?.completionTokens || 0);
+  const usageInfo = summarizeUsage(a?.usage);
+  const usageTip =
+    usageInfo &&
+    t(
+      "chat.meta.tokensTip",
+      {
+        total: formatNumber(usageInfo.total),
+        prompt: usageInfo.prompt == null ? "—" : formatNumber(usageInfo.prompt),
+        cached: usageInfo.cached == null ? "—" : formatNumber(usageInfo.cached),
+        completion:
+          usageInfo.completion == null
+            ? "—"
+            : formatNumber(usageInfo.completion),
+      },
+    );
+  const turnTime =
+    row.status !== "running"
+      ? formatTurnTime(a?.started, a?.elapsed, locale)
+      : null;
   const [prompt, files] = row.prompt.split(
     "\n\n附件（工作区相对路径，按资料读取）\n",
   );
@@ -149,27 +210,32 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
       data-question={row.source === "user" ? row.id : undefined}
     >
       {row.source === "user" ? (
-        <div className="bubble">
-          {lines.map((line, i) => {
-            const label = citationTitle(line);
-            return label === line ? (
-              <span key={i}>
-                {i > 0 && citationTitle(lines[i - 1]) === lines[i - 1] && "\n"}
-                {line}
-              </span>
-            ) : (
-              <span key={i} className="sent-reference" title={label}>
-                <FileText />
-                {label}
-              </span>
-            );
-          })}
-          {files?.split("\n").map((f) => (
-            <small key={f}>
-              <Paperclip />
-              {f.split("/").at(-1)?.replace(/^\d+-/, "")}
-            </small>
-          ))}
+        <div className="sent-message">
+          {prompt && <CopyMessage text={prompt} prompt />}
+          <div className="bubble">
+            {lines.map((line, i) => {
+              const label = citationTitle(line);
+              return label === line ? (
+                <span key={i}>
+                  {i > 0 &&
+                    citationTitle(lines[i - 1]) === lines[i - 1] &&
+                    "\n"}
+                  {line}
+                </span>
+              ) : (
+                <span key={i} className="sent-reference" title={label}>
+                  <FileText />
+                  {label}
+                </span>
+              );
+            })}
+            {files?.split("\n").map((f) => (
+              <small key={f}>
+                <Paperclip />
+                {f.split("/").at(-1)?.replace(/^\d+-/, "")}
+              </small>
+            ))}
+          </div>
         </div>
       ) : (
         <details className="wake">
@@ -197,7 +263,8 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
         {row.status === "running" ? (
           <span className="run-state" role="status">
             <i className="studio-working-dot" />
-            {t("chat.status.running")}{" "}
+            {a?.retry ? [a.retry.http && "HTTP " + a.retry.http,
+              t("stats.retrying", { count: a.retry.count })].filter(Boolean).join(" · ") : t("chat.status.running")}{" "}
             {a?.started && <RunningTime start={a.started} en={isEn} />}
           </span>
         ) : (
@@ -218,23 +285,22 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
       ) : (
         <Markdown text={row.reply} />
       )}
-      {(a?.model || row.reply) && (
+      {(a?.model || usageInfo || a?.elapsed || turnTime || row.reply) && (
         <div className="reply-meta">
-          {a?.model && <span title={a.model}>{a.model}</span>}
-          {!!tokens && (
+          {a?.model && (
+            <span className="turn-model" title={a.model}>
+              {a.model}
+            </span>
+          )}
+          {usageInfo && usageInfo.total > 0 && usageTip && (
             <span
-              title={t("chat.meta.tokensTip", {
-                prompt:
-                  usage?.promptTokens != null
-                    ? formatNumber(usage.promptTokens)
-                    : "—",
-                completion:
-                  usage?.completionTokens != null
-                    ? formatNumber(usage.completionTokens)
-                    : "—",
-              })}
+              className="usage-detail"
+              tabIndex={0}
+              aria-label={usageTip}
+              data-tip={usageTip}
             >
-              {t("chat.meta.tokens", { count: formatNumber(tokens) })}
+              {usageInfo.estimated ? "~" : ""}
+              {t("chat.meta.tokens", { count: compactTokens(usageInfo.total) })}
             </span>
           )}
           {!!a?.elapsed && (
@@ -243,35 +309,13 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
               {duration(a.elapsed, isEn)}
             </time>
           )}
-          {copyError && <span role="status">{t("chat.copy.failed")}</span>}
-          {row.reply && (
-            <button
-              className="copy"
-              title={copied ? t("chat.copy.copied") : t("chat.copy.reply")}
-              aria-label={copied ? t("chat.copy.copied") : t("chat.copy.reply")}
-              onClick={async () => {
-                try {
-                  await window.radar.copy(row.reply);
-                } catch {
-                  setCopyError(true);
-                  setTimeout(() => setCopyError(false), 2000);
-                  return;
-                }
-                setCopyError(false);
-                set(true);
-                setTimeout(() => set(false), 1600);
-              }}
-            >
-              {copied ? (
-                <>
-                  <Check />
-                  {t("chat.copy.copied")}
-                </>
-              ) : (
-                <Copy />
-              )}
-            </button>
+          {turnTime && (
+            <time title={turnTime.full}>
+              <Clock3 />
+              {turnTime.short}
+            </time>
           )}
+          {row.reply && <CopyMessage text={row.reply} />}
         </div>
       )}
     </section>
@@ -326,9 +370,65 @@ export function StudioPanel({
     new Map<string, { draft: string; files: File[]; quote: string[] }>(),
   );
   const [effort, effortLevel] = useState("auto");
+  const [instanceLabel, setInstanceLabel] = useState("");
+  useEffect(() => {
+    setInstanceLabel("");
+    if (!cfg.nativeId || cfg.engine === "api") return;
+    let live = true;
+    control("agents").then(({ instances }) => {
+      const match = instances?.find((item: { engine: string; id: string }) =>
+        item.engine === cfg.engine && item.id === cfg.nativeId);
+      if (live && match?.label) setInstanceLabel(match.label);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [cfg.engine, cfg.nativeId]);
+  const [nativeEfforts, setNativeEfforts] = useState<string[]>([]);
   useEffect(() => {
     effortLevel("auto");
-  }, [cfg.engine, cfg.agent]);
+    setNativeEfforts([]);
+    if (cfg.engine !== "codex" || !cfg.agent) return;
+    const cacheKey = modelCacheKey({
+      scope: scopeKey("models"),
+      role: "agent",
+      engine: cfg.engine,
+      nativeId: cfg.nativeId || "",
+      endpoint: "",
+      key: "",
+      sameEndpoint: true,
+      hasKey: false,
+      clearKey: false,
+    });
+    const cached = modelCatalogCache.get(cacheKey);
+    if (cached?.efforts) {
+      const choices = cached.efforts[cfg.agent];
+      if (Array.isArray(choices)) setNativeEfforts(choices);
+      return;
+    }
+    let live = true;
+    control("native", { engine: cfg.engine, nativeId: cfg.nativeId || "" })
+      .then((data) => {
+        if (Array.isArray(data?.models) && data.models.length) {
+          modelCatalogCache.set(cacheKey, {
+            models: data.models,
+            efforts: data.efforts,
+          });
+        }
+        const choices = data?.efforts?.[cfg.agent];
+        if (live && Array.isArray(choices)) setNativeEfforts(choices);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [cfg.engine, cfg.nativeId, cfg.agent, thread]);
+  const effortNames: Record<string, string> = {
+    low: t("chat.effort.low"),
+    medium: t("chat.effort.medium"),
+    high: t("chat.effort.high"),
+  };
+  const effortOptions = nativeEfforts.length
+    ? nativeEfforts
+    : Object.keys(effortNames);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const grouped = quote.length > 1;
@@ -350,9 +450,6 @@ export function StudioPanel({
     title: string;
     detail: string;
   }>();
-  const [policy, options] = useState(false);
-  const policyBtn = useRef<HTMLButtonElement>(null);
-  useDismiss(policy, ".policy,.policy-btn", () => options(false), policyBtn);
   async function answer(allow: boolean) {
     if (!approval) return;
     try {
@@ -699,7 +796,8 @@ export function StudioPanel({
                   prompt: (
                     lines.find(
                       (l) => l === citationTitle(l) && !l.startsWith("附件（"),
-                    ) || citationTitle(lines[0] || t("chat.attachment.fallback"))
+                    ) ||
+                    citationTitle(lines[0] || t("chat.attachment.fallback"))
                   ).slice(0, 180),
                 };
               })}
@@ -731,7 +829,9 @@ export function StudioPanel({
         >
           <div key={thread} className="conversation">
             {more && rows.length > 0 && (
-              <button onClick={older}>{t("chat.action.earlierMessages")}</button>
+              <button onClick={older}>
+                {t("chat.action.earlierMessages")}
+              </button>
             )}
             {rows.map((row) => (
               <Reply key={row.id} row={row} profile={profile} />
@@ -923,12 +1023,16 @@ export function StudioPanel({
                 engine:
                   cfg.engine === "api"
                     ? t("chat.engine.api")
-                    : engines[cfg.engine] || cfg.engine,
+                    : instanceLabel || engines[cfg.engine] || cfg.engine,
               })}
               onClick={settings}
             >
               <Cpu />
-              <b>{cfg.agent || t("chat.composer.selectModel")}</b>
+              <b>
+                {cfg.agent === NATIVE_DEFAULT_MODEL
+                  ? t("settings.models.nativeDefault")
+                  : cfg.agent || t("chat.composer.selectModel")}
+              </b>
               <ChevronDown />
             </button>
             <Choice
@@ -939,62 +1043,32 @@ export function StudioPanel({
               change={effortLevel}
               options={[
                 { id: "auto", name: t("chat.effort.auto") },
-                { id: "low", name: t("chat.effort.low") },
-                { id: "medium", name: t("chat.effort.medium") },
-                { id: "high", name: t("chat.effort.high") },
+                ...effortOptions
+                  .filter((id) => id !== "auto")
+                  .map((id) => ({ id, name: effortNames[id] ?? id })),
               ]}
             />
+            <Choice
+              heading
+              icon={reviewMode === "auto" ? <ShieldCheck /> : reviewMode === "ask" ? <ShieldQuestion /> : <ShieldOff />}
+              label={t("chat.policy.label")}
+              note={t("chat.policy.note")}
+              value={reviewMode}
+              change={(id) => {
+                if (id !== "ask" && id !== "auto" && id !== "deny") return;
+                mode((m) => ({ ...m, [thread]: id }));
+                localStorage.setItem(reviewKey, id);
+              }}
+              options={Object.entries(policies).map(([id, name]) => ({ id, name }))}
+            />
             <span className="grow" />
-            <button
-              className="policy-btn"
-              title={t("chat.policy.buttonTip", { mode: policies[reviewMode] })}
-              aria-label={t("chat.policy.label")}
-              data-mode={reviewMode}
-              aria-expanded={policy}
-              ref={policyBtn}
-              onClick={() => options(!policy)}
-            >
-              {reviewMode === "auto" ? (
-                <ShieldCheck />
-              ) : reviewMode === "ask" ? (
-                <ShieldQuestion />
-              ) : (
-                <ShieldOff />
-              )}
-            </button>
-            {policy && (
-              <div className="popover policy">
-                <strong>{t("chat.policy.popoverTitle")}</strong>
-                {(["ask", "auto", "deny"] as const).map((v) => (
-                  <button
-                    key={v}
-                    aria-pressed={v === reviewMode}
-                    onClick={() => {
-                      mode((m) => ({ ...m, [thread]: v }));
-                      localStorage.setItem(reviewKey, v);
-                      options(false);
-                    }}
-                  >
-                    {v === "auto" ? (
-                      <ShieldCheck />
-                    ) : v === "ask" ? (
-                      <ShieldQuestion />
-                    ) : (
-                      <ShieldOff />
-                    )}
-                    {policies[v]}
-                    <span className="grow" />
-                    {reviewMode === v && <Check />}
-                  </button>
-                ))}
-                <small>{t("chat.policy.note")}</small>
-              </div>
-            )}
             {busy ? (
               <button
                 className="send"
                 disabled={stopping}
-                title={stopping ? t("chat.stop.stopping") : t("chat.stop.label")}
+                title={
+                  stopping ? t("chat.stop.stopping") : t("chat.stop.label")
+                }
                 aria-label={
                   stopping ? t("chat.stop.stoppingAria") : t("chat.stop.label")
                 }

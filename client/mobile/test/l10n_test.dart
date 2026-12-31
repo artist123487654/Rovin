@@ -13,6 +13,9 @@ import 'package:yourradar/services/mobile_controller.dart';
 import 'package:yourradar/services/update_service.dart';
 
 class _BilingualFixtureController extends MobileController {
+  _BilingualFixtureController()
+    : super(clock: () => DateTime.utc(2026, 12, 27));
+
   final List<Map<String, dynamic>> chatTurns = [
     {
       'id': 1,
@@ -127,6 +130,18 @@ class _BilingualFixtureController extends MobileController {
     'pending': 4,
     'undigested_kept': 12,
     'cost_cny': 0.1234,
+    'research': {
+      'automatic': {'tokens': 0, 'cost_cny': 0.45},
+      'chat': {'tokens': 278},
+    },
+    'month_to_date': {
+      'screening': {
+        'tokens': 2417921,
+        'prompt_tokens': 2200000,
+        'cached_tokens': 510000,
+        'completion_tokens': 217921,
+      },
+    },
     'prompt_tokens': 45000,
     'completion_tokens': 3200,
     'cached_tokens': 12000,
@@ -190,11 +205,7 @@ class _BilingualFixtureController extends MobileController {
         'summary': '保留原样的正文摘要。',
         'updated_at': '2026-12-27T01:00:00Z',
         'sources': [
-          {
-            'name': '独立开发者周刊',
-            'title': '来源文章一',
-            'url': 'https://example.org/1',
-          },
+          {'name': '独立开发者周刊', 'title': '来源文章一', 'url': 'https://example.org/1'},
           {
             'name': 'Engineering Notes',
             'title': 'Source Two',
@@ -256,8 +267,7 @@ UpdateController _updateControllerWithRelease() {
             'assets': [
               {
                 'name': 'rovin-v1.8.0-universal-release.apk',
-                'browser_download_url':
-                    'https://github.com/artist123487654/Rovin/releases/download/v1.8.0/rovin-v1.8.0-universal-release.apk',
+                'browser_download_url': 'https://github.com/artist123487654/Rovin/releases/download/v1.8.0/rovin-v1.8.0-universal-release.apk',
               },
             ],
           },
@@ -273,84 +283,96 @@ UpdateController _updateControllerWithRelease() {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('AppLocalizations formats dates, plurals, statuses and errors cleanly', () async {
-    await initializeDateFormatting('en');
-    await initializeDateFormatting('zh');
-    const zh = AppLocalizations(Locale('zh'));
-    const en = AppLocalizations(Locale('en'));
+  test(
+    'AppLocalizations formats dates, plurals, statuses and errors cleanly',
+    () async {
+      await initializeDateFormatting('en');
+      await initializeDateFormatting('zh');
+      const zh = AppLocalizations(Locale('zh'));
+      const en = AppLocalizations(Locale('en'));
 
-    // Cross-platform unified terms & registry checks
-    expect(AppLocalizations.nativeNameForLocale(const Locale('en')), 'English');
-    expect(AppLocalizations.nativeNameForLocale(const Locale('zh')), '简体中文');
-    expect(en.text('今日重点'), 'Highlights');
-    expect(en.text('初筛新闻'), 'News Feed');
-    expect(en.text('潜在机会'), 'Opportunities');
-    expect(en.text('我的收藏'), 'Saved');
-    expect(en.text('关于我'), 'About Me');
-    expect(en.text('初筛模型'), 'Screening model');
-    expect(en.text('对话模型'), 'Chat model');
-    expect(en.text('运行统计'), 'Activity');
-    expect(en.text('主机连接'), 'Hosts');
-    expect(en.text('主机管理'), 'Hosts');
+      // Cross-platform unified terms & registry checks
+      expect(
+        AppLocalizations.nativeNameForLocale(const Locale('en')),
+        'English',
+      );
+      expect(AppLocalizations.nativeNameForLocale(const Locale('zh')), '简体中文');
+      expect(en.text('今日重点'), 'Highlights');
+      expect(en.text('初筛新闻'), 'News Feed');
+      expect(en.text('潜在机会'), 'Opportunities');
+      expect(en.text('我的收藏'), 'Saved');
+      expect(en.text('关于我'), 'About Me');
+      expect(en.text('初筛/翻译模型'), 'Screening / translation model');
+      expect(en.text('对话模型'), 'Chat model');
+      expect(en.text('运行统计'), 'Activity');
+      expect(en.text('主机连接'), 'Hosts');
+      expect(en.text('主机管理'), 'Hosts');
 
-    // Locale resolution
-    expect(AppLocalizations.resolveLocale(AppLanguage.zh), const Locale('zh'));
-    expect(AppLocalizations.resolveLocale(AppLanguage.en), const Locale('en'));
-    expect(
-      AppLocalizations.resolveLocale(
-        AppLanguage.system,
-        const Locale('en', 'US'),
-      ),
-      const Locale('en'),
-    );
-    expect(
-      AppLocalizations.resolveLocale(
-        AppLanguage.system,
-        const Locale('zh', 'CN'),
-      ),
-      const Locale('zh'),
-    );
-    expect(
-      AppLocalizations.resolveLocale(AppLanguage.system, const Locale('ja')),
-      const Locale('zh'),
-    );
+      // Locale resolution
+      expect(
+        AppLocalizations.resolveLocale(AppLanguage.zh),
+        const Locale('zh'),
+      );
+      expect(
+        AppLocalizations.resolveLocale(AppLanguage.en),
+        const Locale('en'),
+      );
+      expect(
+        AppLocalizations.resolveLocale(
+          AppLanguage.system,
+          const Locale('en', 'US'),
+        ),
+        const Locale('en'),
+      );
+      expect(
+        AppLocalizations.resolveLocale(
+          AppLanguage.system,
+          const Locale('zh', 'CN'),
+        ),
+        const Locale('zh'),
+      );
+      expect(
+        AppLocalizations.resolveLocale(AppLanguage.system, const Locale('ja')),
+        const Locale('zh'),
+      );
 
-    // Dates
-    expect(zh.shortDate('2026-12-27'), '12月27日   星期日');
-    expect(en.shortDate('2026-12-27'), 'Sun, Dec 27');
-    expect(zh.beijingDateTime('2026-12-27T01:30:00Z'), '2026-12-27 09:30');
-    expect(en.beijingDateTime('2026-12-27T01:30:00Z'), 'Dec 27, 2026, 09:30');
+      // Dates
+      expect(zh.shortDate('2026-12-27'), '12月27日   星期日');
+      expect(en.shortDate('2026-12-27'), 'Sun, Dec 27');
+      expect(zh.beijingDateTime('2026-12-27T01:30:00Z'), '2026-12-27 09:30');
+      expect(en.beijingDateTime('2026-12-27T01:30:00Z'), 'Dec 27, 2026, 09:30');
 
-    // Relative time & plurals
-    final ref = DateTime.utc(2026, 12, 27, 12, 0, 0);
-    expect(en.relativeIso('2026-12-27T11:59:40Z', now: ref), 'Just now');
-    expect(en.relativeIso('2026-12-27T11:59:00Z', now: ref), '1 min ago');
-    expect(en.relativeIso('2026-12-27T11:55:00Z', now: ref), '5 mins ago');
-    expect(en.relativeIso('2026-12-27T11:00:00Z', now: ref), '1 hr ago');
-    expect(en.relativeIso('2026-12-27T09:00:00Z', now: ref), '3 hrs ago');
-    expect(en.relativeIso('2026-12-26T12:00:00Z', now: ref), 'Yesterday');
-    expect(en.relativeIso('2026-12-24T12:00:00Z', now: ref), '3 days ago');
-    expect(en.relativeIso('2026-12-10T01:00:00Z', now: ref), 'Dec 10');
+      // Relative time & plurals
+      final ref = DateTime.utc(2026, 12, 27, 12, 0, 0);
+      expect(en.relativeIso('2026-12-27T11:59:40Z', now: ref), 'Just now');
+      expect(en.relativeIso('2026-12-27T11:59:00Z', now: ref), '1 min ago');
+      expect(en.relativeIso('2026-12-27T11:55:00Z', now: ref), '5 mins ago');
+      expect(en.relativeIso('2026-12-27T11:00:00Z', now: ref), '1 hr ago');
+      expect(en.relativeIso('2026-12-27T09:00:00Z', now: ref), '3 hrs ago');
+      expect(en.relativeIso('2026-12-26T12:00:00Z', now: ref), 'Yesterday');
+      expect(en.relativeIso('2026-12-24T12:00:00Z', now: ref), '3 days ago');
+      expect(en.relativeIso('2026-12-10T01:00:00Z', now: ref), 'Dec 10');
 
-    // Status labels & pass-through for unknown custom values
-    expect(en.opportunityStatusLabel('tracking'), 'Tracking');
-    expect(en.opportunityStatusLabel('archived'), 'Archived');
-    expect(en.opportunityStatusLabel('CustomStatus'), 'CustomStatus');
+      // Status labels & pass-through for unknown custom values
+      expect(en.opportunityStatusLabel('tracking'), 'Tracking');
+      expect(en.opportunityStatusLabel('archived'), 'Archived');
+      expect(en.opportunityStatusLabel('CustomStatus'), 'CustomStatus');
 
-    // Error translation & preservation of non-UI text
-    expect(
-      en.message('访问令牌无效或未授权（HTTP 401）'),
-      'Invalid or unauthorized access token (HTTP 401).',
-    );
-    expect(
-      en.message('检查更新失败 (HTTP 503)'),
-      'Update check failed (HTTP 503).',
-    );
-    expect(
-      en.message('Arbitrary server payload text'),
-      'Arbitrary server payload text',
-    );
-  });
+      // Error translation & preservation of non-UI text
+      expect(
+        en.message('访问令牌无效或未授权（HTTP 401）'),
+        'Invalid or unauthorized access token (HTTP 401).',
+      );
+      expect(
+        en.message('检查更新失败 (HTTP 503)'),
+        'Update check failed (HTTP 503).',
+      );
+      expect(
+        en.message('Arbitrary server payload text'),
+        'Arbitrary server payload text',
+      );
+    },
+  );
 
   testWidgets(
     'language switch updates UI live, persists across restart, and preserves content data',
@@ -452,7 +474,10 @@ void main() {
       expect(find.text('Update available: v1.8.0'), findsOneWidget);
       await tester.tap(find.text('View'));
       await tester.pumpAndSettle();
-      expect(find.text('Raw GitHub release notes stay untouched.'), findsOneWidget);
+      expect(
+        find.text('Raw GitHub release notes stay untouched.'),
+        findsOneWidget,
+      );
       expect(find.text('Download'), findsOneWidget);
       expect(find.text('Release page'), findsOneWidget);
       expect(find.text('Ignore version'), findsOneWidget);
@@ -487,7 +512,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Source'), findsOneWidget);
       expect(find.text('Date'), findsOneWidget);
-      expect(find.text('Urgent'), findsOneWidget);
+      expect(find.text('Urgent'), findsWidgets);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('这是一条保留原样的中文新闻标题'));
       await tester.pumpAndSettle();
       expect(find.text('Bilingual'), findsOneWidget);
@@ -526,8 +553,11 @@ void main() {
       expect(find.text('请帮我保留原始中文提问不要翻译'), findsOneWidget);
       expect(find.text('这是原始助手回复内容'), findsOneWidget);
       expect(find.text('Interrupted'), findsOneWidget);
-      expect(find.text('2 tool calls · 1 done · 1 interrupted'), findsOneWidget);
-      expect(find.text('Think · Auto'), findsOneWidget);
+      expect(
+        find.text('2 tool calls · 1 done · 1 interrupted'),
+        findsOneWidget,
+      );
+      expect(find.text('Auto'), findsOneWidget);
 
       // Settings -> Run Statistics -> Model Settings -> Providers -> Profile
       await tester.tap(find.text('Settings').last);
@@ -544,9 +574,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Fetched'), findsOneWidget);
-      await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+      expect(find.text('Token usage'), findsOneWidget);
+      expect(find.textContaining('¥'), findsNothing);
+      expect(find.text('Month to date'), findsOneWidget);
+      expect(find.text('2,417,921'), findsOneWidget);
+      await tester.tap(find.text('48,200'));
       await tester.pumpAndSettle();
-      expect(find.text('Screening Model Usage & Cost'), findsOneWidget);
+      expect(find.text('33,000'), findsOneWidget);
+      expect(find.text('1,690,000'), findsOneWidget);
+      expect(find.textContaining('¥'), findsNothing);
+      await tester.tap(find.text('48,200'));
+      await tester.pumpAndSettle();
+      expect(find.text('33,000'), findsNothing);
       await tester.drag(find.byType(ListView).last, const Offset(0, -450));
       await tester.pumpAndSettle();
       expect(find.text('RSS Sources (2)'), findsOneWidget);
@@ -559,7 +598,8 @@ void main() {
       await tester.tap(find.text('Model Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Model Settings'), findsOneWidget);
-      expect(find.text('Shared API Connection'), findsOneWidget);
+      await tester.tap(find.text('Screening / translation model'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Choose provider'));
       await tester.pumpAndSettle();
       expect(find.text('Qwen'), findsOneWidget);
@@ -570,6 +610,8 @@ void main() {
         find.text('https://dashscope.aliyuncs.com/compatible-mode/v1'),
         findsOneWidget,
       );
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
 

@@ -13,7 +13,7 @@ const String githubReleasesApi =
     'https://api.github.com/repos/$githubReleaseRepo/releases?per_page=20';
 const String githubReleasesPage =
     'https://github.com/$githubReleaseRepo/releases';
-const String fallbackAppVersion = '1.7.0';
+const String fallbackAppVersion = '0.1.0-beta';
 
 class ParsedSemver {
   const ParsedSemver({

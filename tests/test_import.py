@@ -350,7 +350,7 @@ class TestRadarImport(unittest.TestCase):
 
         def run_yr(*args: str, stdin_bytes: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
             return subprocess.run(
-                [sys.executable, "-X", "utf8", str(ROOT / "yourradar.py"), *args],
+                [sys.executable, "-X", "utf8", str(ROOT / "rovin.py"), *args],
                 cwd=str(ROOT),
                 env=env,
                 input=stdin_bytes,

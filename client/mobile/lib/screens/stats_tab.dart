@@ -55,7 +55,7 @@ class NestedFunnelBar extends StatelessWidget {
     );
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(height / 2),
       child: SizedBox(
         height: height,
         width: double.infinity,
@@ -121,6 +121,7 @@ class StatsTab extends StatefulWidget {
 class _StatsTabState extends State<StatsTab> {
   SourceSortMode _sortMode = SourceSortMode.count;
   int page = 0;
+  String? expandedUsage;
   final search = TextEditingController();
   String get query => search.text.trim().toLowerCase();
   @override
@@ -146,7 +147,7 @@ class _StatsTabState extends State<StatsTab> {
     final loc = l10n(context);
     final today = parseYmd(ctrl.todayYmd) ?? DateTime.now();
     final initial = parseYmd(ctrl.statsDate) ?? today;
-    final picked = await showDatePicker(
+    final picked = await showCompactDatePicker(
       context: context,
       initialDate: initial.isAfter(today) ? today : initial,
       helpText: loc.text('选择统计日期'),
@@ -274,7 +275,7 @@ class _StatsTabState extends State<StatsTab> {
                             const SizedBox(height: 22),
                             const Divider(height: 0.7),
                             const SizedBox(height: 18),
-                            _buildModelCostSection(context, p, stats),
+                            _buildTokenUsage(context, p, stats),
                             const SizedBox(height: 22),
                             const Divider(height: 0.7),
                             const SizedBox(height: 16),
@@ -283,9 +284,23 @@ class _StatsTabState extends State<StatsTab> {
                             TextField(
                               controller: search,
                               decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 9,
+                                  horizontal: 12,
+                                ),
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                suffixIconConstraints: const BoxConstraints(
+                                  maxHeight: 42,
+                                  minWidth: 42,
+                                ),
                                 hintText: loc.text('搜索来源'),
-                                prefixIcon: const Icon(Icons.search),
+                                prefixIcon: const Icon(Icons.search, size: 19),
                                 suffixIcon: IconButton(
+                                  iconSize: 19,
                                   tooltip: loc.text('仅看最近异常'),
                                   onPressed: () => setState(() {
                                     page = 0;
@@ -463,8 +478,6 @@ class _StatsTabState extends State<StatsTab> {
     final kept = stats.displayKept;
     final selected = stats.displaySelected;
     final selectedKept = stats.displaySelectedKept;
-    final pending = stats.displayPending;
-    final undigested = stats.undigestedKept;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,148 +524,183 @@ class _StatsTabState extends State<StatsTab> {
           ),
           style: TextStyle(color: p.muted, fontSize: 13),
         ),
-        const SizedBox(height: 12),
-        // Pending strictly shown on its own dedicated row.
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                loc.text('待审阅（初筛未审）'),
-                style: TextStyle(color: p.secondary, fontSize: 13.5),
-              ),
-            ),
-            Text(
-              formatIntComma(pending),
-              style: TextStyle(
-                color: pending > 0 ? p.amber : p.ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        if (undigested != null) ...[
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  loc.text('待二筛（凑批）'),
-                  style: TextStyle(color: p.secondary, fontSize: 13.5),
-                ),
-              ),
-              Text(
-                '${formatIntComma(undigested)} / 250',
-                style: TextStyle(
-                  color: undigested >= 250 ? p.accent : p.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }
 
-  Widget _buildModelCostSection(
+  Widget _buildTokenUsage(
     BuildContext context,
     AppPalette p,
     MobileStats stats,
   ) {
     final loc = l10n(context);
+    final daily = <String, dynamic>{
+      ...stats.research,
+      'screening': {
+        'prompt_tokens': stats.promptTokens,
+        'cached_tokens': stats.cachedTokens,
+        'completion_tokens': stats.completionTokens,
+      },
+    };
+
+    String number(dynamic row, String field) {
+      if (row is! Map) return '—';
+      final input = row['prompt_tokens'];
+      final output = row['completion_tokens'];
+      final hits = row['cached_tokens'];
+      final value = switch (field) {
+        'tokens' =>
+          row[field] ?? (input is num && output is num ? input + output : null),
+        'miss' =>
+          input is num && hits is num ? math.max(0, input - hits) : null,
+        _ => row[field],
+      };
+      return value is num ? formatIntComma(value.toInt()) : '—';
+    }
+
+    Widget line(
+      String label,
+      String day,
+      String month, {
+      bool heading = false,
+      bool detail = false,
+      bool? open,
+    }) {
+      final style = TextStyle(
+        fontSize: heading || detail ? 12 : 14,
+        color: heading
+            ? p.muted
+            : detail
+            ? p.secondary
+            : p.ink,
+        fontWeight: heading || detail ? FontWeight.w400 : FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: detail ? 4 : 10),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 10,
+              child: Row(
+                children: [
+                  if (open != null) ...[
+                    AnimatedRotation(
+                      turns: open ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 170),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        color: p.muted,
+                        size: 16,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                  ] else if (detail)
+                    const SizedBox(width: 19),
+                  Flexible(child: Text(label, style: style)),
+                ],
+              ),
+            ),
+            for (final n in [day, month])
+              Expanded(
+                flex: 10,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(n, style: style),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    Widget group(String key, String title) {
+      final open = expandedUsage == key;
+      Widget item(String label, String field, {bool detail = true}) => line(
+        loc.text(label),
+        number(daily[key], field),
+        number(stats.monthToDate[key], field),
+        detail: detail,
+        open: detail ? null : open,
+      );
+      return Column(
+        children: [
+          const Divider(height: 1),
+          Semantics(
+            button: true,
+            expanded: open,
+            child: InkWell(
+              onTap: () => setState(() => expandedUsage = open ? null : key),
+              child: item(title, 'tokens', detail: false),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 190),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: open
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      children: [
+                        item('输入', 'prompt_tokens'),
+                        item('命中缓存', 'cached_tokens'),
+                        item('未命中缓存', 'miss'),
+                        item('输出', 'completion_tokens'),
+                      ],
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          loc.text('初筛模型 费用与运行'),
-          style: TextStyle(
-            color: p.muted,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
-          ),
+        line(
+          loc.text('Token 用量'),
+          loc.text('当日'),
+          loc.text('本月累计'),
+          heading: true,
         ),
-        const SizedBox(height: 10),
-        _kvLine(
-          p,
-          loc.text('当日费用（估算）'),
-          stats.costCny > 0 ? formatCny(stats.costCny) : loc.text('暂无估算'),
-          highlight: true,
-        ),
-        _kvLine(p, loc.text('输入 Token'), formatIntComma(stats.promptTokens)),
-        _kvLine(
-          p,
-          loc.text('输出 Token'),
-          formatIntComma(stats.completionTokens),
-        ),
-        _kvLine(p, loc.text('缓存命中'), formatIntComma(stats.cachedTokens)),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  loc.text('运行批次'),
-                  style: TextStyle(color: p.secondary, fontSize: 13.5),
-                ),
-              ),
+        group('screening', '初筛'),
+        if (daily['automatic'] != null ||
+            stats.monthToDate['automatic'] != null)
+          group('automatic', '自动研究'),
+        if (daily['chat'] != null || stats.monthToDate['chat'] != null)
+          group('chat', '用户对话'),
+        const Divider(height: 1),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            if (stats.scannedGroups != null)
               Text(
-                loc.text('成功 {0}', [stats.batchesOk]),
-                style: TextStyle(
-                  color: p.ink,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
+                loc.text('初筛 {0} 组', [formatIntComma(stats.scannedGroups!)]),
+                style: TextStyle(fontSize: 12, color: p.secondary),
               ),
-              Text(' · ', style: TextStyle(color: p.muted, fontSize: 13)),
-              Text(
-                loc.text('失败 {0}', [stats.batchesFailed]),
-                style: TextStyle(
-                  color: stats.batchesFailed > 0 ? p.coral : p.muted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
+            Text(
+              loc.text('成功 {0} 批', [stats.batchesOk]),
+              style: TextStyle(fontSize: 12, color: p.secondary),
+            ),
+            Text(
+              loc.text('失败 {0} 批', [stats.batchesFailed]),
+              style: TextStyle(
+                fontSize: 12,
+                color: stats.batchesFailed > 0 ? p.coral : p.secondary,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
   }
-
-  Widget _kvLine(
-    AppPalette p,
-    String label,
-    String value, {
-    bool highlight = false,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(color: p.secondary, fontSize: 13.5),
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            color: highlight ? p.accent : p.ink,
-            fontFeatures: const [FontFeature.tabularFigures()],
-            fontSize: highlight ? 15 : 13.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
 
   Widget _buildSourcesHeader(BuildContext context, AppPalette p, int count) {
     final loc = l10n(context);
@@ -799,7 +847,7 @@ class _StatsTabState extends State<StatsTab> {
           ),
           const SizedBox(height: 8),
           Text(
-            loc.text('下拉刷新获取当日筛选与费用统计。'),
+            loc.text('下拉刷新获取当日初筛与用量统计。'),
             textAlign: TextAlign.center,
             style: TextStyle(color: p.muted, fontSize: 13.5),
           ),
@@ -876,7 +924,9 @@ class _SourceStatRow extends StatelessWidget {
     final p = AppPalette.of(context);
     final loc = l10n(context);
     final rateLabel = source.fetched > 0
-        ? loc.text('精选率 {0}%', [(source.selectionRate * 100).toStringAsFixed(1)])
+        ? loc.text('精选率 {0}%', [
+            (source.selectionRate * 100).toStringAsFixed(1),
+          ])
         : loc.text('精选率 —');
 
     return Padding(
@@ -942,16 +992,6 @@ class _SourceStatRow extends StatelessWidget {
                 p.funnelGreen,
                 loc.text('精选 {0}', [source.selected]),
               ),
-              if (source.pending > 0)
-                Text(
-                  loc.text('待审 {0}', [source.pending]),
-                  style: TextStyle(
-                    color: p.amber,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
             ],
           ),
         ],

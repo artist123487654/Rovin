@@ -122,9 +122,9 @@
 }
 
 .win-controls button svg {
-  width: 11px;
-  height: 11px;
-  stroke-width: 1.5;
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
 }
 
 .win-controls button:hover {
@@ -166,16 +166,17 @@
   min-height: 42px;
   transition: opacity 140ms ease;
 }
+.wordmark-inline button:first-child {min-width: 36px;}
 .wordmark-inline button:hover {
   background: none;
   opacity: 0.76;
 }
 .wordmark-inline img {
-  width: 39px;
-  height: 39px;
+  width: 29px;
+  height: 29px;
 }
 .wordmark-inline .rovin-type {
-  width: 134px;
+  width: 101px;
   height: auto;
   display: block;
   margin-top: 3px;
@@ -196,11 +197,11 @@
 }
 @media (max-width: 1050px) {
   .wordmark-inline img {
-    width: 34px;
-    height: 34px;
+    width: 25px;
+    height: 25px;
   }
   .wordmark-inline .rovin-type {
-    width: 116px;
+    width: 88px;
   }
 }
 /* ==========================================================================

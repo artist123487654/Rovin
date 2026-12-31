@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import html
 import http.server
 import ipaddress
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from core.usage import research_usage
 from .db import IntelligenceDB
 from .fetcher import fetch_article_body
 from .text_utils import (
@@ -30,7 +32,6 @@ BEIJING_TZ = timezone(timedelta(hours=8))
 TOKEN_ENV_VAR = "YOURRADAR_MOBILE_TOKEN"
 DEFAULT_MOBILE_HOST = "127.0.0.1"
 DEFAULT_MOBILE_PORT = 8787
-STORIES_WINDOW_DAYS = 30
 MIN_TOKEN_LENGTH = 32
 MIN_TOKEN_UNIQUE_CHARS = 10
 
@@ -407,17 +408,9 @@ def publish_mobile_bundle(
 
     deleted_count = 0
     with db.conn:
-        if brief is not None:
-            db.conn.execute(
-                """
-                INSERT INTO daily_briefs(date, content, updated_at)
-                VALUES (?, ?, ?)
-                ON CONFLICT(date) DO UPDATE SET
-                    content = excluded.content,
-                    updated_at = excluded.updated_at
-                """,
-                (brief["date"], brief["content"], now_iso),
-            )
+        appended = False
+        if brief and brief["content"]:
+            appended = append_brief(db, brief["date"], brief["content"], now_iso)
 
         for rev in reviews:
             db.conn.execute(
@@ -428,6 +421,8 @@ def publish_mobile_bundle(
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(group_id) DO UPDATE SET
+                    reviewed_at = CASE WHEN story_reviews.decision != 'selected' AND excluded.decision = 'selected'
+                                       THEN excluded.reviewed_at ELSE story_reviews.reviewed_at END,
                     decision = excluded.decision,
                     title = excluded.title,
                     summary = excluded.summary,
@@ -499,7 +494,7 @@ def publish_mobile_bundle(
         "dry_run": False,
         "updated_at": now_iso,
         "brief_date": brief["date"] if brief is not None else "",
-        "brief_updated": brief is not None,
+        "brief_updated": appended,
         "reviews_upserted": len(reviews),
         "selected_count": sum(1 for r in reviews if r["decision"] == "selected"),
         "rejected_count": sum(1 for r in reviews if r["decision"] == "rejected"),
@@ -511,6 +506,27 @@ def publish_mobile_bundle(
 # ------------------------------------------------------------------
 # Senior-agent inspection queries
 # ------------------------------------------------------------------
+def append_brief(db, date, content, created_at):
+    """Preserve legacy text on the first addition. Caller owns the transaction."""
+    conn = db.conn
+    conn.execute("""INSERT OR IGNORE INTO brief_entries(date,created_at,content)
+        SELECT date,updated_at,content FROM daily_briefs WHERE date=? AND trim(content)<>''
+        AND NOT EXISTS (SELECT 1 FROM brief_entries WHERE date=?)""", (date,date))
+    added = conn.execute("""INSERT OR IGNORE INTO brief_entries(date,created_at,content)
+        VALUES (?,?,?)""", (date,created_at,content))
+    entries = conn.execute("""SELECT created_at,content FROM brief_entries WHERE date=?
+                              ORDER BY created_at,rowid""", (date,)).fetchall()
+    def render(row):
+        at = parse_iso_utc(row["created_at"])
+        label = at.astimezone(BEIJING_TZ).strftime("%H:%M") if at else ""
+        return (label + "\n\n" if label and len(entries)>1 else "") + row["content"]
+    if added.rowcount:
+        conn.execute("""INSERT INTO daily_briefs(date,content,updated_at) VALUES(?,?,?)
+            ON CONFLICT(date) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at""",
+            (date, "\n\n".join(map(render,entries)), entries[-1]["created_at"]))
+    return bool(added.rowcount)
+
+
 def get_daily_brief(
     db: IntelligenceDB,
     *,
@@ -753,7 +769,6 @@ def build_mobile_snapshot(
     target_date = parse_beijing_date(date_str, now=now_dt)
     generated_at = format_iso_utc(now_dt)
     day_start_utc, day_end_utc = beijing_day_utc_bounds(target_date)
-    stories_cutoff_utc = format_iso_utc(now_dt - timedelta(days=STORIES_WINDOW_DAYS))
     tables = db._existing_tables()
 
     # 1. Brief for target Beijing date ("" if absent)
@@ -765,7 +780,7 @@ def build_mobile_snapshot(
         if brow and brow["content"] is not None:
             brief = str(brow["content"])
 
-    # 2. Stories: last 30 days of explicitly selected stories, reverse updated_at order
+    # 2. File by selection day. Editing a headline must not republish an older story.
     stories: list[dict[str, Any]] = []
     if "story_reviews" in tables and "story_groups" in tables:
         srows = db.conn.execute(
@@ -782,10 +797,10 @@ def build_mobile_snapshot(
             FROM story_reviews sr
             JOIN story_groups g ON g.id = sr.group_id
             WHERE sr.decision = 'selected'
-              AND sr.updated_at >= ?
-            ORDER BY sr.updated_at DESC, sr.group_id DESC
+              AND sr.reviewed_at >= ? AND sr.reviewed_at < ?
+            ORDER BY sr.reviewed_at DESC, sr.group_id DESC
             """,
-            (stories_cutoff_utc,),
+            (day_start_utc, day_end_utc),
         ).fetchall()
 
         if srows and "items" in tables:
@@ -851,16 +866,17 @@ def build_mobile_snapshot(
                 }
             )
 
-    # 3. Opportunities: cross-day, never lost across date boundaries
+    # 3. An opportunity belongs to its creation day even after later status changes.
     opportunities: list[dict[str, Any]] = []
     if "opportunities" in tables:
         opp_rows = db.conn.execute(
             """
             SELECT id, title, kind, status, thesis, counter, verify, url, updated_at
             FROM opportunities
-            WHERE status != 'dismissed'
-            ORDER BY updated_at DESC, id ASC
-            """
+            WHERE status != 'dismissed' AND created_at >= ? AND created_at < ?
+            ORDER BY created_at DESC, id ASC
+            """,
+            (day_start_utc, day_end_utc),
         ).fetchall()
 
         story_ids_by_opp: dict[str, list[int]] = {}
@@ -869,8 +885,13 @@ def build_mobile_snapshot(
                 """
                 SELECT opportunity_id, group_id
                 FROM opportunity_stories
+                WHERE opportunity_id IN (
+                    SELECT id FROM opportunities WHERE status != 'dismissed'
+                    AND created_at >= ? AND created_at < ?
+                )
                 ORDER BY position ASC, group_id ASC
-                """
+                """,
+                (day_start_utc, day_end_utc),
             ).fetchall():
                 story_ids_by_opp.setdefault(str(link["opportunity_id"]), []).append(
                     int(link["group_id"])
@@ -1056,62 +1077,25 @@ def build_mobile_snapshot(
             selected_kept_groups = int(grp_row["selected_kept_groups"] or 0)
             pending_groups = int(grp_row["pending_groups"] or 0)
 
-    undigested_kept = 0
-    if has_triage and "digested_at" in db._table_columns("triage_results"):
-        undigested_kept = db.count_undigested_triage_kept()
+    def screening_usage(start, end):
+        fields = ("prompt_tokens", "completion_tokens", "cached_tokens", "scanned_groups",
+                  "batches_ok", "batches_failed")
+        result = dict.fromkeys(fields, 0)
+        if "triage_runs" in tables:
+            sums = ", ".join(f"SUM({field})" for field in fields)
+            row = db.conn.execute(f"""SELECT {sums} FROM triage_runs
+                WHERE started_at >= ? AND started_at < ?""", (start, end)).fetchone()
+            result = {key: int(value or 0) for key, value in zip(fields, row)}
+        result["tokens"] = result["prompt_tokens"] + result["completion_tokens"]
+        return result
 
-    cost_cny = 0.0
-    prompt_tokens = 0
-    completion_tokens = 0
-    cached_tokens = 0
-    batches_ok = 0
-    batches_failed = 0
-
-    if "triage_runs" in tables:
-        run_row = db.conn.execute(
-            """
-            SELECT COALESCE(SUM(estimated_cost_cny), 0.0) AS cost_cny,
-                   COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
-                   COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
-                   COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
-                   COALESCE(SUM(batches_ok), 0) AS batches_ok,
-                   COALESCE(SUM(batches_failed), 0) AS batches_failed
-            FROM triage_runs
-            WHERE started_at >= ? AND started_at < ?
-            """,
-            (day_start_utc, day_end_utc),
-        ).fetchone()
-        if run_row:
-            cost_cny += float(run_row["cost_cny"] or 0.0)
-            prompt_tokens += int(run_row["prompt_tokens"] or 0)
-            completion_tokens += int(run_row["completion_tokens"] or 0)
-            cached_tokens += int(run_row["cached_tokens"] or 0)
-            batches_ok += int(run_row["batches_ok"] or 0)
-            batches_failed += int(run_row["batches_failed"] or 0)
-
-    if "digest_runs" in tables:
-        dig_row = db.conn.execute(
-            """
-            SELECT COALESCE(SUM(estimated_cost_cny), 0.0) AS cost_cny,
-                   COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
-                   COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
-                   COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
-                   COALESCE(SUM(CASE WHEN COALESCE(error, '') = '' THEN 1 ELSE 0 END), 0) AS batches_ok,
-                   COALESCE(SUM(CASE WHEN COALESCE(error, '') != '' THEN 1 ELSE 0 END), 0) AS batches_failed
-            FROM digest_runs
-            WHERE started_at >= ? AND started_at < ?
-            """,
-            (day_start_utc, day_end_utc),
-        ).fetchone()
-        if dig_row:
-            cost_cny += float(dig_row["cost_cny"] or 0.0)
-            prompt_tokens += int(dig_row["prompt_tokens"] or 0)
-            completion_tokens += int(dig_row["completion_tokens"] or 0)
-            cached_tokens += int(dig_row["cached_tokens"] or 0)
-            batches_ok += int(dig_row["batches_ok"] or 0)
-            batches_failed += int(dig_row["batches_failed"] or 0)
-
-    cost_cny = round(cost_cny, 6)
+    start = parse_iso_utc(day_start_utc)
+    end = parse_iso_utc(day_end_utc)
+    month = start.astimezone(BEIJING_TZ).replace(day=1)
+    runtime = db.db_path.with_name("runtime.db")
+    day = screening_usage(day_start_utc, day_end_utc)
+    research = research_usage(runtime, month, end)
+    research["screening"] = screening_usage(format_iso_utc(month), day_end_utc)
 
     return {
         "date": target_date,
@@ -1130,13 +1114,9 @@ def build_mobile_snapshot(
             "selected_groups": selected_groups,
             "selected_kept_groups": selected_kept_groups,
             "pending_groups": pending_groups,
-            "undigested_kept": undigested_kept,
-            "cost_cny": cost_cny,
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
-            "cached_tokens": cached_tokens,
-            "batches_ok": batches_ok,
-            "batches_failed": batches_failed,
+            **day,
+            "research": research_usage(runtime, start, end),
+            "month_to_date": research,
             "sources": source_stats,
         },
     }
@@ -1380,6 +1360,12 @@ def build_news_list(
         if has_reviews
         else "0"
     )
+    selected_why_sel = (
+        "CASE WHEN sr.decision = 'selected' THEN COALESCE(sr.why, '') ELSE '' END"
+        if has_reviews
+        else "''"
+    )
+    summary_sel = "COALESCE(li.summary, '')" if has_items else "''"
     select_params: list[Any] = []
     if has_items and clean_source:
         source_id_sel = (
@@ -1411,6 +1397,8 @@ def build_news_list(
                g.category,
                {group_time} AS published_at,
                {selected_sel} AS selected,
+               {selected_why_sel} AS selected_why,
+               {summary_sel} AS summary,
                {priority_expr} AS priority
         FROM story_groups g
         {join_sql}
@@ -1421,15 +1409,27 @@ def build_news_list(
         [*select_params, *params, limit, offset],
     ).fetchall()
 
+    def _snippet(raw: str, title_a: str, title_b: str) -> str:
+        text = html.unescape(re.sub(r"<[^>]+>", " ", raw or ""))
+        text = re.sub(r"\s+", " ", text).strip()
+        if not text:
+            return ""
+        if text == title_a.strip() or (title_b and text == title_b.strip()):
+            return ""
+        return text[:240]
+
     items: list[dict[str, Any]] = []
     for r in rows:
         orig_title = str(r["title"] or "")
         title_zh = str(r["title_zh"] or "").strip()
+        why_text = _snippet(str(r["selected_why"] or ""), orig_title, title_zh)
+        raw_summary = _snippet(str(r["summary"] or ""), orig_title, title_zh)
         items.append(
             {
                 "id": int(r["id"]),
                 "title": orig_title,
                 "title_zh": title_zh,
+                "summary": why_text or raw_summary,
                 "source_id": str(r["source_id"] or ""),
                 "source_name": str(r["source_name"] or ""),
                 "source_count": int(r["source_count"] or 1),
@@ -1605,7 +1605,7 @@ from core.settings import safe_open, config
 
 def _translator():
     c = config(secret=True)
-    return c["key"], c["endpoint"], c["triage"]
+    return c["triageKey"], c["triageEndpoint"], c["triage"]
 
 
 def translate_paragraphs(paragraphs: list[str]) -> str:
@@ -1786,6 +1786,25 @@ def create_mobile_http_server(
                 extra_headers={"Allow": "GET"},
             )
 
+        def _finish_rejected_post(self) -> None:
+            # Windows may reset a socket closed with unread input, losing the 401.
+            # The response is already sent. Discard only a bounded amount of raw data.
+            self.close_connection = True
+            try:
+                remaining = min(int(self.headers.get("Content-Length", "0")), 65536)
+                deadline = time.monotonic() + 0.2
+                while remaining > 0:
+                    timeout = deadline - time.monotonic()
+                    if timeout <= 0:
+                        break
+                    self.connection.settimeout(timeout)
+                    chunk = self.rfile.read1(remaining)
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except (OSError, ValueError):
+                pass
+
         def do_POST(self) -> None:  # noqa: N802
             parsed = urlsplit(self.path)
             path = parsed.path
@@ -1807,7 +1826,8 @@ def create_mobile_http_server(
                     return self._send_json(401, {"error":"邀请已失效，请重新生成。"})
             if control and path.startswith("/v1/control/"):
                 if not self._check_bearer_auth() or self.headers.get("Origin"):
-                    return self._send_json(401, {"error": "unauthorized"})
+                    self._send_json(401, {"error": "unauthorized"})
+                    return self._finish_rejected_post()
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
                     limit = {"/v1/control/send": 36 * 1024 * 1024,
@@ -1857,7 +1877,7 @@ def create_mobile_http_server(
                     },
                     extra_headers={"WWW-Authenticate": "Bearer"},
                 )
-                return
+                return self._finish_rejected_post()
 
             if fetch_match is not None:
                 self._handle_news_fetch_body(fetch_match.group(1))
@@ -2120,16 +2140,27 @@ def create_mobile_http_server(
 
                 fetched_item_id: int | None = None
                 fetched_body = ""
+                timed_out = False
                 for item_id, item_url in candidates:
                     if not item_url:
                         continue
-                    body_text = fetch_article_body(item_url, timeout=15.0)
+                    try:
+                        body_text = fetch_article_body(item_url, timeout=15.0, report_timeout=True)
+                    except TimeoutError:
+                        timed_out = True
+                        continue
                     if body_text and body_text.strip():
                         fetched_item_id = item_id
                         fetched_body = body_text.strip()
                         break
 
                 if not fetched_body or fetched_item_id is None:
+                    if timed_out:
+                        self._send_json(504, {
+                            "error": "source_timeout",
+                            "message": "主机访问原文网站超时，请稍后重试或打开原文。",
+                        })
+                        return
                     self._send_json(
                         422,
                         {

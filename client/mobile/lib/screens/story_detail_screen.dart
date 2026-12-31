@@ -10,6 +10,7 @@ import '../services/mobile_api_client.dart';
 import '../services/mobile_controller.dart';
 import '../theme.dart';
 import 'opportunity_detail_screen.dart';
+import 'research_memo.dart';
 
 class StoryDetailScreen extends StatelessWidget {
   const StoryDetailScreen({
@@ -23,9 +24,8 @@ class StoryDetailScreen extends StatelessWidget {
 
   Future<void> _openSourceUrl(BuildContext context, String rawUrl) async {
     if (!MobileApiClient.isSafeExternalUrl(rawUrl)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(context, '原文链接无效或协议不受支持'))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr(context, '原文链接无效或协议不受支持'))));
       return;
     }
     final uri = Uri.parse(rawUrl.trim());
@@ -33,9 +33,8 @@ class StoryDetailScreen extends StatelessWidget {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr(context, '无法打开外部浏览器'))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(tr(context, '无法打开外部浏览器'))));
       }
     }
   }
@@ -62,7 +61,8 @@ class StoryDetailScreen extends StatelessWidget {
 
         return ReadingDesk(
           controller: controller,
-          reference: '${loc.text('重点新闻')} #${liveStory.id} · ${liveStory.title}',
+          reference:
+              '${loc.text('重点新闻')} #${liveStory.id} · ${liveStory.title}',
           builder: (ask) => Scaffold(
             appBar: AppBar(
               titleSpacing: 0,
@@ -156,62 +156,19 @@ class StoryDetailScreen extends StatelessWidget {
                         letterSpacing: 0.4,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    for (final opp in relatedOpps)
-                      InkWell(
+                    const SizedBox(height: 10),
+                    for (var i = 0; i < relatedOpps.length; i++)
+                      ResearchMemoRow(
+                        opportunity: relatedOpps[i],
+                        compact: true,
+
+                        divider: i > 0,
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => OpportunityDetailScreen(
-                              opportunity: opp,
+                              opportunity: relatedOpps[i],
                               controller: controller,
                             ),
-                          ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      opp.title,
-                                      style: TextStyle(
-                                        color: p.ink,
-                                        fontSize: 15,
-                                        fontFamily: "Roboto",
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.38,
-                                      ),
-                                    ),
-                                    if (opp.thesis.isNotEmpty) ...[
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        opp.thesis,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: p.secondary,
-                                          fontSize: 13,
-                                          height: 1.48,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 18,
-                                  color: p.muted,
-                                ),
-                              ),
-                            ],
                           ),
                         ),
                       ),

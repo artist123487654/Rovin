@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../models/mobile_models.dart';
 
@@ -20,6 +21,25 @@ class MobileApiClient {
   MobileApiClient({http.Client? httpClient}) : _injectedClient = httpClient;
 
   final http.Client? _injectedClient;
+
+  http.Client? _pool;
+  http.Client get transport => _injectedClient ?? (_pool ??= _createClient());
+
+  static http.Client _createClient() {
+    final io = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6)
+      ..idleTimeout = const Duration(seconds: 30)
+      ..findProxy = (uri) =>
+          uri.host.endsWith('.ts.net') || isLoopbackHost(uri.host)
+          ? 'DIRECT'
+          : HttpClient.findProxyFromEnvironment(uri);
+    return IOClient(io);
+  }
+
+  void close() {
+    _pool?.close();
+    _pool = null;
+  }
 
   static const Duration requestTimeout = Duration(seconds: 15);
   static const int _maxSameOriginRedirects = 2;
@@ -227,7 +247,8 @@ class MobileApiClient {
       method: 'POST',
       token: token,
       notFoundMessage: '未找到该条新闻（HTTP 404）',
-      timeout: const Duration(seconds: 30),
+      timeout: const Duration(seconds: 120),
+      timeoutMessage: '等待主机返回正文超时，请稍后重新打开文章或查看原文。',
     );
     return MobileNewsDetail.fromJson(decoded);
   }
@@ -266,6 +287,7 @@ class MobileApiClient {
     required String token,
     required String notFoundMessage,
     Duration timeout = requestTimeout,
+    String timeoutMessage = '连接情报服务超时，请检查网络或服务状态',
   }) async {
     final cleanToken = token.trim();
     if (cleanToken.isEmpty) {
@@ -275,8 +297,10 @@ class MobileApiClient {
       throw const MobileApiException('访问令牌包含非法换行字符');
     }
 
-    final client = _injectedClient ?? http.Client();
-    final ownsClient = _injectedClient == null;
+    final client = transport;
+    final shared =
+        initialUri.host.endsWith('.ts.net') && initialUri.port == 8743;
+    const unavailable = '无法连接电脑上的 Rovin，请确认电脑已开启手机共享，且两端已连接 Tailscale。';
 
     try {
       var currentUri = initialUri;
@@ -381,8 +405,13 @@ class MobileApiClient {
     } on MobileApiException {
       rethrow;
     } on TimeoutException {
-      throw const MobileApiException('连接情报服务超时，请检查网络或服务状态');
+      throw MobileApiException(
+        shared && method == 'GET'
+            ? '主机响应超时，请检查电脑上的手机共享和 Tailscale 连接。'
+            : timeoutMessage,
+      );
     } on SocketException {
+      if (shared) throw const MobileApiException(unavailable);
       throw const MobileApiException('无法连接到情报服务，请检查地址与网络');
     } on HandshakeException {
       throw const MobileApiException('HTTPS 证书校验失败，请检查服务证书');
@@ -390,10 +419,6 @@ class MobileApiClient {
       throw const MobileApiException('无法解析情报服务返回的 JSON 数据');
     } catch (_) {
       throw const MobileApiException('拉取情报失败，请稍后重试');
-    } finally {
-      if (ownsClient) {
-        client.close();
-      }
     }
   }
 }

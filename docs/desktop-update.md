@@ -7,7 +7,7 @@ Rovin（原 YourRadar）Windows 桌面端在保持源码部署为主与单色报
 1. **检查目标与语义版本（SemVer 2.0.0）**
    - 查询 `https://api.github.com/repos/artist123487654/Rovin/releases?per_page=20`。
    - 默认只比较**正式 Release**：自动忽略 `draft`、非语义化标签及 `prerelease`（仅当本地版本本身为预发布版时才纳入预发布比较）。
-   - 当前版本从 `client/desktop/package.json` 读取（`1.7.0`，与 Android 发布版本对齐），避免开发/源码模式下误读 Electron 版本号。
+   - 当前版本从 `client/desktop/package.json` 读取（与 Android 发布版本对齐），避免开发/源码模式下误读 Electron 版本号。
    - Electron 主进程通过 `net.fetch` 沿用系统代理配置，并设置 8 秒超时与 `credentials: "omit"`。
 
 2. **启动自动检查与缓存节流**

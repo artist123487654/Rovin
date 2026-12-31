@@ -94,6 +94,22 @@ class RuntimeLifecycleTests(unittest.TestCase):
                 code = exc.code if isinstance(exc.code, int) else 2
         return code, out.getvalue().strip(), err.getvalue().strip()
 
+    def test_repeat_registration_reuses_deadline_and_one_shots_stay_independent(self):
+        wake = ("wake", "--every", "1h", "--reason", "核对变化")
+        first = self.run_cli(*wake)[1]
+        original = json.loads(self.run_cli("list")[1])[0]
+        with patch.object(time, "time", return_value=time.time()+120):
+            self.assertEqual(first, self.run_cli(*wake)[1])
+        current, = json.loads(self.run_cli("list")[1])
+        # The relative countdown runs between calls. Compare the stored deadline.
+        self.assertLessEqual(current.pop("due_in"), original.pop("due_in"))
+        self.assertEqual(current, original)
+        self.assertIn("due_local", original)
+        for delay in ("1m", "2m"):
+            self.run_cli("wake", "--after", delay, "--reason", "核对变化")
+        self.assertEqual(len(json.loads(self.run_cli("list")[1])), 3)
+        self.assertEqual(len(json.loads(self.run_cli("list","--limit","1")[1])), 1)
+
     def test_cli_full_lifecycle_pause_resume_update_cancel(self):
         code, out, _ = self.run_cli("wake", "--after", "10m", "--reason", "初检任务")
         self.assertEqual(code, 0)
@@ -163,7 +179,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
         code, out, _ = self.run_cli("cancel", str(jid2))
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out), {"cancelled": jid2})
-        self.assertEqual([t for t in jobs.history() if t["source"] == f"wake/{jid2}"], [])
+        self.assertEqual([t for t in jobs.history(jobs.AUTOMATION) if t["source"] == f"wake/{jid2}"], [])
 
         # Missing IDs fail cleanly instead of silent exit 0.
         for act in ("pause", "resume", "cancel"):
@@ -210,7 +226,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
 
         # Candidate-triggered radar signal is suppressed while fixed analysis schedule is active.
         self.assertFalse(jobs.signal_radar())
-        self.assertEqual(jobs.history(), [])
+        self.assertEqual(jobs.history(jobs.AUTOMATION), [])
 
         # Add an independent user job; corrupt id=-1 paused flag to verify self-healing without losing due.
         code, out, _ = self.run_cli("wake", "--every", "3h", "--reason", "独立任务")
@@ -236,14 +252,14 @@ class RuntimeLifecycleTests(unittest.TestCase):
 
         # Disable wake: read-only list hides id=-1 immediately; `status --recover` / worker cleans queued turns.
         with jobs.state() as db:
-            db.execute("INSERT INTO turns(source,prompt,thread,status) VALUES('wake/-1','x','main','queued')")
-            db.execute("INSERT INTO turns(source,prompt,thread,status) VALUES('radar','y','main','queued')")
+            db.execute("INSERT INTO turns(source,prompt,thread,status) VALUES('wake/-1','x','automation','queued')")
+            db.execute("INSERT INTO turns(source,prompt,thread,status) VALUES('radar','y','automation','queued')")
         cfg_path.write_text(json.dumps({"analysis_interval_hours": 2, "wake_enabled": False}), encoding="utf-8")
         code, out, _ = self.run_cli("list")
         self.assertEqual([j["id"] for j in json.loads(out)], [user_job])
         code, _, _ = self.run_cli("status", "--recover")
         self.assertEqual(code, 0)
-        queued_sources = [t["source"] for t in jobs.history() if t["status"] == "queued"]
+        queued_sources = [t["source"] for t in jobs.history(jobs.AUTOMATION) if t["status"] == "queued"]
         self.assertNotIn("wake/-1", queued_sources)
         self.assertNotIn("radar", queued_sources)
 
@@ -251,7 +267,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
         cfg_path.write_text(json.dumps({"analysis_interval_hours": 0, "wake_enabled": True}), encoding="utf-8")
         self.assertTrue(jobs.signal_radar())
         self.assertFalse(jobs.signal_radar())  # still deduped while queued
-        self.assertEqual([t["source"] for t in jobs.history() if t["status"] == "queued"], ["radar"])
+        self.assertEqual([t["source"] for t in jobs.history(jobs.AUTOMATION) if t["status"] == "queued"], ["radar"])
 
     def test_restart_no_missed_and_no_duplicate_periodic_while_running(self):
         t0 = 1_700_000_000.0
@@ -274,7 +290,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
         # While r2 (wake/jid2) is STILL running (active lease), its next due arrives -> must NOT enqueue duplicate!
         with patch.object(time, "time", return_value=t0 + 620):
             jobs.take(False, worker_id="w2")
-        turns_j2 = [t for t in jobs.history() if t["source"] == f"wake/{jid2}"]
+        turns_j2 = [t for t in jobs.history(jobs.AUTOMATION) if t["source"] == f"wake/{jid2}"]
         self.assertEqual(len(turns_j2), 1)
         self.assertEqual(turns_j2[0]["status"], "running")
 
@@ -472,7 +488,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
             turn_id = int(proc.stdout.readline().strip())
             # While proc is alive, real CLI `runtime status` MUST NOT mark turn_id interrupted!
             res_alive = subprocess.run(
-                [sys.executable, "-X", "utf8", str(jobs.ROOT / "yourradar.py"), "runtime", "status"],
+                [sys.executable, "-X", "utf8", str(jobs.ROOT / "rovin.py"), "runtime", "status"],
                 env=env, capture_output=True, text=True, timeout=15, check=True,
             )
             st_alive = json.loads(res_alive.stdout)
@@ -485,7 +501,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
             proc.kill()
             proc.wait(5)
             res_dead = subprocess.run(
-                [sys.executable, "-X", "utf8", str(jobs.ROOT / "yourradar.py"), "runtime", "status"],
+                [sys.executable, "-X", "utf8", str(jobs.ROOT / "rovin.py"), "runtime", "status"],
                 env=env, capture_output=True, text=True, timeout=15, check=True,
             )
             st_dead = json.loads(res_dead.stdout)
@@ -533,10 +549,61 @@ class RuntimeLifecycleTests(unittest.TestCase):
         with patch.object(jobs, "config", side_effect=bad_config):
             jobs.run(stop, worker_id="w-recover", poll_interval=0.01)
 
-        turns = jobs.history()
+        turns = jobs.history() + jobs.history(jobs.AUTOMATION)
         self.assertEqual([(t["source"], t["status"]) for t in turns], [("user", "interrupted"), ("wake/1", "queued")])
         self.assertIn("部分输出", turns[0]["reply"])
         self.assertIn("未自动重放", turns[0]["reply"])
+
+    def test_legacy_wakes_move_without_touching_chat_or_usage(self):
+        with jobs.state() as db:
+            db.execute("PRAGMA user_version=3")
+            db.execute("INSERT INTO turns(source,prompt,thread,status,activity) VALUES('wake/-1','scheduled','main','failed',?)",
+                       (json.dumps({"usage":{"totalTokens":123}}),))
+            db.execute("INSERT INTO turns(source,prompt,thread,status) VALUES('user','question','main','done')")
+        self.assertEqual([t["prompt"] for t in jobs.history()], ["question"])
+        self.assertEqual(jobs.thread_list()["threads"][0]["title"], "question")
+        old, = jobs.history(jobs.AUTOMATION)
+        self.assertEqual(old["activity"]["usage"]["totalTokens"],123)
+        self.assertEqual(old["status"],"failed")
+        with self.assertRaises(ValueError):
+            jobs.send("cannot chat here", jobs.AUTOMATION)
+
+    def test_slow_automatic_turn_cannot_block_chat_or_be_stopped_by_it(self):
+        entered, release, answered, stop = (threading.Event() for _ in range(4))
+        def perform(row, *args, **kwargs):
+            if row["source"] == "user":
+                answered.set()
+            else:
+                entered.set()
+                release.wait(6)
+            return "done", "ok"
+        with jobs.state() as db:
+            db.execute("INSERT INTO jobs(due,reason) VALUES(1,'slow')")
+        workers = [threading.Thread(target=jobs.run, args=(stop,),
+                   kwargs={"automatic":a,"poll_interval":.02}) for a in (True,False)]
+        with patch.object(jobs,"config",return_value=dict(engine="codex",agent="test")), patch.object(jobs,"execute",perform):
+            try:
+                for worker in workers:
+                    worker.start()
+                self.assertTrue(entered.wait(3))
+                self.assertFalse(jobs.history())
+                self.assertEqual(jobs.thread_list()["threads"],[])
+                jobs.stop("main")
+                jobs.send("hello")
+                self.assertTrue(answered.wait(3))
+                row, = jobs.history(jobs.AUTOMATION)
+                self.assertEqual(row["status"],"running")
+                jobs.stop(jobs.AUTOMATION,row["id"]+1)
+                with jobs.state() as db:
+                    self.assertEqual(db.execute("SELECT cancel_requested FROM turn_leases WHERE turn_id=?",(row["id"],)).fetchone()[0],0)
+                jobs.stop(jobs.AUTOMATION,row["id"])
+                with jobs.state() as db:
+                    self.assertEqual(db.execute("SELECT cancel_requested FROM turn_leases WHERE turn_id=?",(row["id"],)).fetchone()[0],1)
+            finally:
+                release.set()
+                stop.set()
+                for worker in workers:
+                    worker.join(5)
 
     def test_concurrent_workers_due_jobs_no_missed_or_duplicates(self):
         t0 = time.time() - 10
@@ -577,8 +644,8 @@ class RuntimeLifecycleTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(len(claimed), 5)
         self.assertEqual(len(set(claimed)), 5)
-        self.assertEqual(len(jobs.history()), 5)
-        self.assertTrue(all(t["status"] == "done" for t in jobs.history()))
+        self.assertEqual(len(jobs.history(jobs.AUTOMATION)), 5)
+        self.assertTrue(all(t["status"] == "done" for t in jobs.history(jobs.AUTOMATION)))
 
     def test_review_regressions_stop_races_sessions_tools_signal_and_readonly_status(self):
         cfg = dict(engine="opencode", agent="offline", endpoint="")

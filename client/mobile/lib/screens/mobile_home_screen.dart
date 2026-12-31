@@ -51,6 +51,16 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
   late final UpdateController _updateController;
   late final bool _ownsUpdateController;
   int _tabIndex = 0;
+  Timer? _dayCheck;
+  void _checkDate() {
+    if (_controller.followsToday &&
+        _controller.isArchive &&
+        !_controller.loadingHome &&
+        _controller.homeError == null &&
+        _controller.isConfigured) {
+      unawaited(_controller.refreshHome());
+    }
+  }
 
   @override
   void initState() {
@@ -58,6 +68,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
     WidgetsBinding.instance.addObserver(this);
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? MobileController();
+    _dayCheck = Timer.periodic(const Duration(minutes: 1), (_) => _checkDate());
     _ownsUpdateController = widget.updateController == null;
     _updateController = widget.updateController ?? UpdateController();
     if (!_controller.bootstrapped) {
@@ -73,12 +84,14 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _checkDate();
       unawaited(_updateController.checkForUpdates(manual: false));
     }
   }
 
   @override
   void dispose() {
+    _dayCheck?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _appearance.dispose();
     if (_ownsController) {
@@ -92,27 +105,27 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
 
   static const icons = [
     Icons.newspaper_outlined,
-    Icons.rss_feed_rounded,
+    Icons.article_outlined,
     Icons.lightbulb_outline_rounded,
     Icons.chat_bubble_outline_rounded,
     Icons.settings_outlined,
+  ];
+  static const activeIcons = [
+    Icons.newspaper_rounded,
+    Icons.article_rounded,
+    Icons.lightbulb_rounded,
+    Icons.chat_bubble_rounded,
+    Icons.settings_rounded,
   ];
   static const labels = ['重点', '初筛', '机会', '对话', '设置'];
   void _switchTab(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_tabIndex == index) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
     setState(() => _tabIndex = index);
     if (!MediaQuery.disableAnimationsOf(context)) _appearance.forward(from: 0);
-    if (index == 0 || index == 2) _controller.refreshHome();
-    if (index == 1 && !_controller.loadingNews) {
-      if (_controller.newsLoaded &&
-          !_controller.hasNewsFilter &&
-          _controller.newsItems.length <= MobileController.newsPageSize) {
-        _controller.refreshNews();
-      } else {
-        _controller.ensureNewsLoaded();
-      }
-    }
+    if (index == 0 || index == 2) unawaited(_controller.ensureHomeLoaded());
+    if (index == 1) unawaited(_controller.ensureNewsLoaded());
   }
 
   @override
@@ -163,15 +176,12 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
           children: [
             ListenableBuilder(
               listenable: _updateController,
-              builder:
-                  (ctx, _) =>
-                      _updateController.shouldShowBanner
-                          ? UpdateBanner(
-                            controller: _updateController,
-                            onInspect:
-                                () => showUpdateSheet(ctx, _updateController),
-                          )
-                          : const SizedBox.shrink(),
+              builder: (ctx, _) => _updateController.shouldShowBanner
+                  ? UpdateBanner(
+                      controller: _updateController,
+                      onInspect: () => showUpdateSheet(ctx, _updateController),
+                    )
+                  : const SizedBox.shrink(),
             ),
             Expanded(child: view),
           ],
@@ -191,16 +201,15 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                 maintainBottomViewPadding: true,
                 top: false,
                 child: SizedBox(
-                  height: 68,
+                  height: 56,
                   child: ListenableBuilder(
                     listenable: _updateController,
-                    builder:
-                        (_, _) => Row(
-                          children: [
-                            for (var i = 0; i < labels.length; i++)
-                              Expanded(child: _bottomItem(i, p)),
-                          ],
-                        ),
+                    builder: (_, _) => Row(
+                      children: [
+                        for (var i = 0; i < labels.length; i++)
+                          Expanded(child: _bottomItem(i, p)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -220,6 +229,8 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
       button: true,
       child: InkWell(
         onTap: () => _switchTab(i),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.35,
@@ -234,14 +245,18 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Icon(icons[i], color: tint, size: 24),
+                    Icon(
+                      active ? activeIcons[i] : icons[i],
+                      color: tint,
+                      size: 20,
+                    ),
                     if (showBadge)
                       Positioned(
-                        top: -1,
-                        right: -3,
+                        top: -2,
+                        right: -4,
                         child: Container(
-                          width: 7,
-                          height: 7,
+                          width: 6.5,
+                          height: 6.5,
                           decoration: BoxDecoration(
                             color: p.amber,
                             shape: BoxShape.circle,
@@ -250,7 +265,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                       ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 2.5),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: FittedBox(
@@ -260,10 +275,10 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                       maxLines: 1,
                       softWrap: false,
                       style: TextStyle(
-                        fontSize: 13,
-                        height: 1.24,
+                        fontSize: 10.5,
+                        height: 1.2,
                         color: tint,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),
                   ),

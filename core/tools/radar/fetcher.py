@@ -14,7 +14,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from .db import IntelligenceDB
@@ -157,6 +157,7 @@ class HttpResult:
     last_modified: str | None = None
     error: str = ""
     final_url: str = ""
+    timed_out: bool = False
 
 
 def _read_bounded(resp: Any, max_bytes: int) -> bytes:
@@ -263,7 +264,10 @@ def http_get(
             final_url=err_url or url,
         )
     except (urllib.error.URLError, TimeoutError, OSError, zlib.error, ValueError) as exc:
-        return HttpResult(status=0, error=str(exc))
+        return HttpResult(
+            status=0, error=str(exc),
+            timed_out=isinstance(getattr(exc, "reason", exc), TimeoutError),
+        )
 
 
 def fetch_article_body(
@@ -272,6 +276,7 @@ def fetch_article_body(
     timeout: float = 15.0,
     rate_limiter: HostRateLimiter | None = None,
     allow_private_hosts: bool | None = None,
+    report_timeout: bool = False,
 ) -> str:
     """On-demand single-article HTML body extraction with size and SSRF caps."""
     res = http_get(
@@ -282,6 +287,8 @@ def fetch_article_body(
         max_bytes=MAX_ARTICLE_BYTES,
         allow_private_hosts=allow_private_hosts,
     )
+    if report_timeout and res.timed_out:
+        raise TimeoutError("Article source timed out")
     if res.error or not (200 <= res.status < 300) or not res.body:
         return ""
     html_text = res.body.decode("utf-8", errors="replace")
@@ -321,6 +328,8 @@ def fetch_sources(
     per_host_delay: float = 1.0,
     timeout: float = 15.0,
     now: datetime | None = None,
+    together: bool = False,
+    should_stop: Callable[[], bool] | None = None,
     allow_private_hosts: bool | None = None,
 ) -> dict[str, Any]:
     """Fetch due enabled sources concurrently with full per-source failure isolation."""
@@ -343,16 +352,26 @@ def fetch_sources(
             continue
 
         state = db.get_source_state(src["id"]) or {}
-        if not force and not is_source_due(state, src["interval_minutes"], now=now_dt):
+        if not force and not together and not is_source_due(state, src["interval_minutes"], now=now_dt):
             skipped_not_due += 1
             continue
         to_fetch.append((src, state))
+
+    # Align staggered feeds on the next due round without disabling conditional GETs.
+    if together and not force:
+        previous = [(src, state) for src, state in to_fetch if state.get("last_fetch_at")]
+        if previous and not any(is_source_due(state, src["interval_minutes"], now=now_dt)
+                                for src, state in previous):
+            skipped_not_due = len(to_fetch)
+            to_fetch.clear()
 
     rate_limiter = HostRateLimiter(min_interval_sec=per_host_delay)
 
     def _worker(
         src: dict[str, Any], state: dict[str, Any]
-    ) -> tuple[dict[str, Any], HttpResult, list[ParsedEntry], str]:
+    ) -> tuple[dict[str, Any], HttpResult, list[ParsedEntry], str] | None:
+        if should_stop and should_stop():
+            return None
         try:
             etag = "" if force else str(state.get("etag") or "")
             last_mod = "" if force else str(state.get("last_modified") or "")
@@ -395,7 +414,10 @@ def fetch_sources(
             for fut in as_completed(futures):
                 orig_src = futures[fut]
                 try:
-                    src, res, entries, err = fut.result()
+                    result = fut.result()
+                    if result is None:
+                        continue
+                    src, res, entries, err = result
                 except Exception as exc:  # noqa: BLE001
                     src = orig_src
                     res = HttpResult(status=0)
@@ -485,7 +507,7 @@ def fetch_sources(
     per_source_results.sort(key=lambda r: r["source_id"])
     return {
         "fetched_at": now_iso,
-        "attempted": len(to_fetch),
+        "attempted": len(per_source_results),
         "ok": fetched_ok,
         "not_modified": not_modified,
         "failed": failed,

@@ -238,26 +238,26 @@ class RadarRegressionTests(unittest.TestCase):
 
     def test_initialize_upgrades_bundled_skill_and_preserves_custom(self) -> None:
         import hashlib
-        import yourradar
+        import rovin
 
         work = self.home / "workspace"
         skill = work / "skills" / "yourradar" / "SKILL.md"
-        latest = (yourradar.ROOT / "core" / "skills" / "yourradar" / "SKILL.md").read_text("utf-8")
+        latest = (rovin.ROOT / "core" / "skills" / "yourradar" / "SKILL.md").read_text("utf-8")
 
         # Source archives have no Git metadata or parent monorepo.
         head_text = "A previously shipped guide with a known checksum.\n"
         previous = hashlib.sha256(head_text.encode()).hexdigest()
-        with (patch.object(yourradar, "HOME", self.home),
-              patch.object(yourradar, "WORK", work),
-              patch.object(yourradar, "_BUNDLED_SKILL_HASHES", {previous})):
+        with (patch.object(rovin, "HOME", self.home),
+              patch.object(rovin, "WORK", work),
+              patch.object(rovin, "_BUNDLED_SKILL_HASHES", {previous})):
             skill.parent.mkdir(parents=True, exist_ok=True)
             skill.write_text(head_text, encoding="utf-8")
-            yourradar.initialize()
+            rovin.initialize()
             self.assertEqual(skill.read_text("utf-8"), latest)
 
             custom = "---\nname: yourradar\n---\nmy custom instructions\n"
             skill.write_text(custom, encoding="utf-8")
-            yourradar.initialize()
+            rovin.initialize()
             self.assertEqual(skill.read_text("utf-8"), custom)
 
 

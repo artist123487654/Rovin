@@ -10,11 +10,20 @@ export interface ToolCallEntry {
   childSessionId?: string;
 }
 
+export interface LocalAgentInstance {
+  engine: LocalAgentKind;
+  id: string;
+  label: string;
+}
+
 export interface LocalAgentInfo {
   kind: LocalAgentKind;
+  id?: string;
   label: string;
   protocol: string;
   executable: string | null;
+  env?: Record<string, string>;
+  codexHome?: string;
   installed: boolean;
   supported: boolean;
   models: LocalAgentModelOption[];

@@ -1,13 +1,24 @@
-import type {LocalAgentKind} from './types.ts';
-import { listModels,resolveLocalAgent } from './agents.ts';
+import type { LocalAgentKind } from './types.ts';
+import { detectAllInstances, listModels, UnknownHarnessInstanceError } from './agents.ts';
 
-if(process.argv[2]==="detect"){
- const agents=await Promise.all((["opencode","codex","antigravity","claude","cursor"] as LocalAgentKind[]).map(async kind=>{
-   const agent=await resolveLocalAgent(kind);
-   return [kind,!!agent?.installed];
- }));
- console.log(JSON.stringify({installed:Object.fromEntries(agents)}))
-}else{
-const rows = await listModels(process.argv[2] as LocalAgentKind);
-console.log(JSON.stringify({models: rows.map(row=>row.id), efforts:Object.fromEntries(rows.filter(r=>r.efforts?.length).map(r=>[r.id,r.efforts]))}));
+if (process.argv[2] === 'detect') {
+  const result = await detectAllInstances();
+  console.log(JSON.stringify(result));
+} else {
+  const engine = process.argv[2] as LocalAgentKind;
+  const nativeId = process.argv[3];
+  try {
+    const rows = await listModels(engine, nativeId);
+    console.log(JSON.stringify({
+      models: rows.map(row => row.id),
+      efforts: Object.fromEntries(rows.filter(r => r.efforts?.length).map(r => [r.id, r.efforts])),
+    }));
+  } catch (error) {
+    if (error instanceof UnknownHarnessInstanceError) {
+      process.stderr.write(error.message + '\n');
+      process.exitCode = 1;
+    } else {
+      throw error;
+    }
+  }
 }

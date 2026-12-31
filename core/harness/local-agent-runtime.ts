@@ -17,6 +17,7 @@ export interface LocalAgentTurn {
   commandPolicy?: string;
   onNativeControls?: (controls: import('./types.ts').NativeSelect[]) => void;
   sessionId?: string;
+  ephemeral?: boolean;
   /** Native same-Harness fork source (executed via thread/fork, --fork-session, or session/fork). */
   forkFrom?: { sessionId: string; sourceCwd?: string };
   /** When forked from another project directory, enforce strict writing-workspace write sandbox. */
@@ -32,6 +33,7 @@ export interface LocalAgentTurn {
   onText: (text: string) => void;
   onSummary?: (value:string) => void;
   onStatus?: (note: string | undefined) => void;
+  onRetry?: (reason: string) => void;
   onChoice?: (detail:string,options:Array<{name:string;optionId:string;kind:string}>)=>Promise<string|undefined>;
   onApproval?: (request:{title:string;detail:string}) => Promise<boolean>;
   onTool?: (entry: ToolCallEntry) => void;
@@ -54,7 +56,7 @@ export async function runLocalAgentTurn(opts: LocalAgentTurn, binDir = path.join
     throw new Error(`本机 Agent「${opts.kind}」暂未接入执行器，请改用 Codex、Antigravity、Claude Code、OpenCode、Cursor 或 API 模型。`);
   }
   const prompt = opts.text;
-  const searchPath = binDir + path.delimiter + (process.env.PATH ?? process.env.Path ?? '');
+  const searchPath = binDir + path.delimiter + (environment.PATH ?? environment.Path ?? process.env.PATH ?? process.env.Path ?? '');
   const env = {...environment,PATH:searchPath,...(process.platform === 'win32' ? {Path:searchPath} : {}),
   };
   if (opts.kind === 'codex') return runCodexTurn(opts,env,prompt);

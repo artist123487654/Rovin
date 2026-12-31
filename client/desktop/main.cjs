@@ -53,7 +53,7 @@ async function request(
   if (target === local && (!token || !port)) throw Error(mt("startViaCmd"));
   const post = data !== undefined;
   const valid = post
-    ? /^(control\/(config|profile|opportunities|invite|revoke|models|native|history|send|save|stop|threads|thread|direct|agents|approval|week|schedule)|news\/\d+\/(fetch-body|translate))$/
+    ? /^(control\/(config|profile|opportunities|invite|revoke|models|native|history|automation|send|save|stop|threads|thread|direct|agents|approval|week|schedule)|news\/\d+\/(fetch-body|translate))$/
     : /^(mobile|news)(\?[^#]*)?$|^news\/\d+$/;
   if (!valid.test(route)) throw Error(mt("invalidRequest"));
   if (target.node)
@@ -81,7 +81,7 @@ async function request(
     return legacyProfile(data);
   if (
     [400, 404].includes(response.status) &&
-    /^control\/(threads?|schedule)$/.test(route)
+    /^control\/(threads?|schedule|automation)$/.test(route)
   )
     throw Error(mt("hostUnsupported"));
   const text = await response.text().catch(() => {
@@ -194,6 +194,7 @@ else
     hosts = await connections(local, (h) =>
       request("control/config", {}, h, 10000),
     );
+    if (token && port) pairing.resume(local, app.getPath("userData"));
     const updater = createUpdater({
       stateFile: path.join(app.getPath("userData"), "update-check.json"),
       currentVersion: readLocalPackageVersion(app.getVersion()),

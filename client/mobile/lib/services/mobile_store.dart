@@ -140,9 +140,32 @@ class MobileStore {
     }
   }
 
+  static const _newsKey = 'mobile_keep_page_v1';
+
+  Future<void> saveNews(String url, MobileNewsPage page) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _newsKey,
+      jsonEncode({'host': normalizeBaseKey(url), 'page': page.toJson()}),
+    );
+  }
+
+  Future<MobileNewsPage?> loadNews(String url) async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_newsKey);
+      if (raw == null) return null;
+      final entry = jsonDecode(raw);
+      if (entry['host'] != normalizeBaseKey(url)) return null;
+      return MobileNewsPage.fromJson(entry['page']);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> clearServerCaches() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyLastPayload);
+    await prefs.remove(_newsKey);
     final keys = prefs
         .getKeys()
         .where((k) => k.startsWith(_statsCachePrefix))

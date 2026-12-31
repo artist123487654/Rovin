@@ -2,10 +2,12 @@ import { connectStdio } from './stdio-rpc.ts';
 import { codexLaunch } from './agents.ts';
 import type { LocalAgentTurn } from './local-agent-runtime.ts';
 
-export async function connectCodex(executable:string, cwd:string, env = process.env, events?:Parameters<typeof connectStdio>[5], skillRoot?: string) {
+export async function connectCodex(executable:string, cwd:string, env = process.env, events?:Parameters<typeof connectStdio>[5], skillRoot?: string, signal?: AbortSignal) {
   const launch = codexLaunch(executable, ['app-server'], env);
   const {call,send,close} = connectStdio(launch.command, launch.args,
     cwd, launch.env, 'Codex', events, false, launch.shell);
+  const stop = () => close();
+  signal?.addEventListener('abort', stop, {once: true});
   try {
     await call('initialize',{clientInfo:{name:'yourradar',title:'Rovin',version:'0.1.0'}});
     send({method:'initialized'});
@@ -15,7 +17,10 @@ export async function connectCodex(executable:string, cwd:string, env = process.
         if (!/unknown|not found|unsupported/i.test(String(error))) throw error;
       });
     }
-    return {call,close};
+    return {call, close() {
+      signal?.removeEventListener('abort', stop);
+      close();
+    }};
   } catch(error) { close(); throw error; }
 }
 
@@ -60,7 +65,10 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
       if (!matches(p)) return;
       if (method === 'error') {
         const reason = p.error?.message || '模型连接失败';
-        if (p.willRetry) opts.onStatus?.('Codex 正在重试 · '+reason.slice(0,160));
+        if (p.willRetry) {
+          opts.onRetry?.(reason);
+          opts.onStatus?.('Codex 正在重试…');
+        }
         else finish(Error(reason));
       } else if (method === 'turn/completed' && (!turnId || turnId === p.turn?.id)) {
         finish(p.turn?.status === 'completed' ? undefined : Error(p.turn?.error?.message || (p.turn?.status === 'interrupted' ? 'Codex 本轮已中断' : 'Codex 未完成本轮请求（' + (p.turn?.status || '未知状态') + '）')));
@@ -139,7 +147,8 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
     const binding = isFork
       ? await server.call('thread/fork', { ...params, threadId: opts.forkFrom!.sessionId })
       : await server.call(opts.sessionId ? 'thread/resume' : 'thread/start',
-          opts.sessionId ? { ...params, threadId: opts.sessionId } : params);
+          opts.sessionId ? { ...params, threadId: opts.sessionId }
+            : opts.ephemeral ? { ...params, ephemeral: true } : params);
     threadId = binding.thread?.id;
     if (!threadId) throw Error('Codex 未返回会话 ID');
     await opts.onSession(threadId);

@@ -158,7 +158,7 @@ if (($Action -eq "install" -or $Action -eq "upgrade") -and -not $DryRun) {
     Write-Host "  应用目录：$InstallDir"
     Write-Host "  数据目录：$DataDir（已保留）"
     if ($Mode -eq "desktop") {
-        Write-Host "  启动方式：双击或运行 $(Join-Path $InstallDir 'start.cmd')"
+        Write-Host "  启动方式：双击或运行 $(Join-Path $InstallDir 'Rovin.cmd')"
     } else {
         Write-Host "  启动方式：`"$PyExe`" -X utf8 `"$(Join-Path $InstallDir 'yourradar.py')`" start"
     }

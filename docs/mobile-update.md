@@ -17,11 +17,11 @@ Rovin Android（`client/mobile`）接入 `https://github.com/artist123487654/Rov
 
 `client/mobile/android/app/build.gradle.kts` 支持本地测试签名与正式发布签名两种模式：
 
-- **本地调试签名（默认）**：未提供正式签名凭据时，自动使用 Android Debug 签名，便于本地个人测试构建（`flutter build apk --release`）。
+- 本地开发使用 `flutter build apk --debug`。正式版包名为 `dev.rovin.rovin`，调试版另加 `.debug`。旧实验包 `dev.yourradar.yourradar` 可并存，新包需重新配对。
 - **正式发布签名**：按优先级读取环境变量或 `client/mobile/android/key.properties`（已被 `.gitignore` 忽略，请勿提交凭据文件）：
   - 环境变量：`ROVIN_ANDROID_STORE_FILE`、`ROVIN_ANDROID_STORE_PASSWORD`、`ROVIN_ANDROID_KEY_ALIAS`、`ROVIN_ANDROID_KEY_PASSWORD`（兼容 `YOURRADAR_ANDROID_*` 前缀）。
   - `key.properties` 键名：`storeFile`、`storePassword`、`keyAlias`、`keyPassword`。
-  - 仅提供部分字段、keystore 文件缺失，或设置 `ROVIN_REQUIRE_RELEASE_SIGNING=1` 但缺少完整凭据时，Gradle 将直接报错中止，不会静默回退到调试签名。
+  - 仅提供部分字段、keystore 文件缺失，或构建 release 时缺少完整凭据时，Gradle 将直接报错中止，不会静默回退到调试签名。
 
 ## 已知限制
 

@@ -7,7 +7,7 @@ import {
   Check,
   ChevronDown,
   MessageCircle,
-  Settings2,
+  Settings as SettingsIcon,
   Maximize2,
   Minimize2,
   Bookmark,
@@ -20,12 +20,10 @@ import {
   ListChecks,
   MessageSquarePlus,
   Minus,
-  Moon,
   RefreshCw,
   Search,
   SlidersHorizontal,
   Square,
-  Sun,
   Trash2,
   Undo2,
   X,
@@ -40,6 +38,7 @@ import { Stats, type Report } from "./Stats";
 import { StudioPanel } from "./StudioPanel";
 import { UpdateModal } from "./UpdateModal";
 import { paneWidths, Side } from "./paneWidths";
+import { isMultiBlockBrief } from "./usageFormat";
 import {
   api,
   Config,
@@ -140,25 +139,25 @@ function citation(s: Entry) {
         s.id +
         " 查阅]";
 }
+const blankHome: Home = {
+  brief: "", date: "", stories: [], opportunities: [], stats: {} as Report,
+};
+
+function offsetDay(day: string, delta: number) {
+  return new Date(Date.parse(day) + delta * 86400000).toISOString().slice(0, 10);
+}
+
 function App() {
   const { t, locale, isEn, formatNumber } = useI18n();
-  const nav = [
-    t("nav.frontPage"),
-    t("nav.newsWire"),
-    t("nav.opportunities"),
-    t("nav.saved"),
-    t("nav.stats"),
-  ];
-  const [home, setHome] = useState<Home>({
-    brief: "",
-    date: "",
-    stories: [],
-    opportunities: [],
-    stats: {} as Report,
-  });
+  const [todayHome, setHome] = useState<Home>(blankHome);
+  const [archiveDay, setArchiveDay] = useState("");
+  const [archive, setArchive] = useState<Home>();
+  const [archiveError, setArchiveError] = useState("");
+  const homeRequest = useRef(0);
   const [cfg, config] = useState<Config>({
     agent: "",
     engine: "opencode",
+    nativeId: "",
     endpoint: "",
     triage: "",
     hasKey: false,
@@ -270,7 +269,9 @@ function App() {
   );
   const [drag, setDrag] = useState<Partial<Record<Side, number>>>({});
   const [quick, isQuick] = useState(false);
-  const [dark, theme] = remember("night", false);
+  const [styleMode, theme] = remember<"paper" | "sand" | "night">(
+    "styleMode", localStorage.getItem(scopeKey("night")) === "true" ? "night" : "paper",
+  );
   const [right, dock] = remember("right", false);
   const [width, size] = useState(window.innerWidth),
     [full, expand] = useState(false);
@@ -291,29 +292,38 @@ function App() {
   const visibleTab = about || full ? "" : tab;
   const previousTab = useRef("");
   const focusTab = useRef(false);
+  const today = todayHome.date;
+  const editionPage = page === 0 || page === 2;
+  const historical = !!archiveDay && archiveDay !== today && editionPage;
+  const day = historical ? archiveDay : today;
+  const yesterday = today && offsetDay(today, -1);
+  const home = historical
+    ? archive?.date === day ? archive : { ...blankHome, date: day }
+    : todayHome;
+  const nav = [
+    !historical ? t("nav.frontPage") : day === yesterday ? t("edition.yesterday") : t("edition.past"),
+    t("nav.newsWire"), t("nav.opportunities"), t("nav.saved"), t("nav.stats"),
+  ];
+  function chooseDay(value: string) {
+    if (!value || value > today || value === day) return;
+    select("");
+    setArchiveError("");
+    setArchiveDay(value === today ? "" : value);
+  }
+  useEffect(() => {
+    if (!historical) return;
+    let live = true;
+    api("mobile?date=" + day).then((data) => {
+      if (!live) return;
+      if (data.date !== day) throw Error(t("edition.empty"));
+      setArchive(data);
+      setArchiveError("");
+    }).catch(e => { if (live) setArchiveError(message(e)); });
+    return () => { live = false; };
+  }, [historical, day, rev]);
   const opportunities = home.opportunities.filter(
     (o) => !["dismissed", "archived"].includes(o.status || ""),
   );
-  const [latest, latestNews] = useState<Entry[]>([]);
-  useEffect(() => {
-    if (page !== 0) return;
-    let live = true;
-    api("news?scope=keep&limit=12&offset=0")
-      .then((result) => {
-        if (live) latestNews(result.items);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [page, rev]);
-  const explore = latest
-    .filter(
-      (item) =>
-        !item.selected &&
-        !home.stories.some((story) => idOf(story) === idOf(item)),
-    )
-    .slice(0, 8);
   const openProfile = () => {
     displayProfile(true);
     expand(false);
@@ -398,13 +408,16 @@ function App() {
   }
   function refresh(manual = false) {
     if (manual) spin(true);
+    const request = ++homeRequest.current;
     api("mobile")
       .then((data) => {
+        if (request !== homeRequest.current) return;
         setHome(data);
         status(true);
         fail("");
       })
       .catch((e) => {
+        if (request !== homeRequest.current) return;
         fail(message(e));
         status(false);
       })
@@ -416,16 +429,17 @@ function App() {
   function configure(quick = false) {
     panel("");
     isQuick(quick);
+    showSettings(true);
     control("config")
       .then((c) => {
         config(c);
-        showSettings(true);
       })
       .catch((e) => {
         fail(message(e));
-        panel("hosts");
-        isQuick(false);
-        showSettings(true);
+        if (!online) {
+          panel("hosts");
+          isQuick(false);
+        }
       });
   }
   useEffect(() => {
@@ -450,6 +464,7 @@ function App() {
     expand(false);
   }
   function visit(i: number) {
+    if (i !== 0 && i !== 2) setArchiveDay("");
     go(i);
     select("");
     refresh();
@@ -733,50 +748,44 @@ function App() {
               if (e.button === 1) open(s, true);
             }}
           >
-            {variant === "wire" && (
-              <time
-                className="wire-time"
-                title={when(s.published_at || s.updated_at, locale)}
-              >
-                {timestamp(s, locale)}
-              </time>
-            )}
             <div className="story-body">
               {variant === "dossier" && entries.length > 1 && (
                 <span className="dossier-num">
                   {String(idx + 1).padStart(2, "0")}
                 </span>
               )}
-              <div className="kicker">
-                {marks.some((m) => idOf(m) === idOf(s)) && page !== 3 && (
-                  <Bookmark
-                    className="saved-icon"
-                    aria-label={t("story.saved")}
-                    fill="currentColor"
-                  />
-                )}
-                {s.thesis ? (
-                  <b>{s.category || t("story.defaultOpportunity")}</b>
-                ) : (
-                  <b>
-                    {s.source_name ||
-                      s.sources?.[0]?.name ||
-                      s.category ||
-                      t("story.defaultFeatured")}
-                  </b>
-                )}
-                {variant !== "wire" && (s.published_at || s.updated_at) && (
-                  <span>{timestamp(s, locale)}</span>
-                )}
-                {s.selected && <em>{t("story.badgeFeatured")}</em>}
-                {["high", "urgent"].includes(s.priority || "") && (
-                  <em className={s.priority === "urgent" ? "urgent" : ""}>
-                    {s.priority === "urgent"
-                      ? t("story.badgeUrgent")
-                      : t("story.badgeImportant")}
-                  </em>
-                )}
-              </div>
+              {variant !== "wire" && (
+                <div className="kicker">
+                  {marks.some((m) => idOf(m) === idOf(s)) && page !== 3 && (
+                    <Bookmark
+                      className="saved-icon"
+                      aria-label={t("story.saved")}
+                      fill="currentColor"
+                    />
+                  )}
+                  {s.thesis ? (
+                    <b>{s.category || t("story.defaultOpportunity")}</b>
+                  ) : (
+                    <b>
+                      {s.source_name ||
+                        s.sources?.[0]?.name ||
+                        s.category ||
+                        t("story.defaultFeatured")}
+                    </b>
+                  )}
+                  {(s.published_at || s.updated_at) && (
+                    <span>{timestamp(s, locale)}</span>
+                  )}
+                  {s.selected && <em>{t("story.badgeFeatured")}</em>}
+                  {["high", "urgent"].includes(s.priority || "") && (
+                    <em className={s.priority === "urgent" ? "urgent" : ""}>
+                      {s.priority === "urgent"
+                        ? t("story.badgeUrgent")
+                        : t("story.badgeImportant")}
+                    </em>
+                  )}
+                </div>
+              )}
               <strong>{title(s)}</strong>
               {variant !== "compact" &&
                 !(
@@ -784,9 +793,53 @@ function App() {
                   home.brief &&
                   home.stories.length === 1
                 ) &&
-                (s.why || s.thesis || s.selected_why) && (
-                  <p>{s.why || s.thesis || s.selected_why}</p>
+                (s.why || s.thesis || s.selected_why || (variant === "wire" && s.summary)) && (
+                  <p className={variant === "wire" ? "wire-summary" : undefined}>
+                    {s.why || s.thesis || s.selected_why || s.summary}
+                  </p>
                 )}
+              {variant === "wire" && (
+                <div className="wire-meta">
+                  {marks.some((m) => idOf(m) === idOf(s)) && page !== 3 && (
+                    <Bookmark
+                      className="saved-icon"
+                      aria-label={t("story.saved")}
+                      fill="currentColor"
+                    />
+                  )}
+                  {["high", "urgent"].includes(s.priority || "") && (
+                    <span
+                      className={
+                        "wire-badge " +
+                        (s.priority === "urgent" ? "urgent" : "high")
+                      }
+                    >
+                      {s.priority === "urgent"
+                        ? t("story.badgeUrgent")
+                        : t("story.badgeImportant")}
+                    </span>
+                  )}
+                  <span className="wire-source">
+                    {s.source_name ||
+                      s.sources?.[0]?.name ||
+                      s.category ||
+                      t("story.defaultFeatured")}
+                  </span>
+                  {(s.published_at || s.updated_at) && (
+                    <time
+                      className="wire-meta-time"
+                      title={when(s.published_at || s.updated_at, locale)}
+                    >
+                      · {timestamp(s, locale)}
+                    </time>
+                  )}
+                  {s.selected && (
+                    <span className="wire-featured">
+                      {t("story.badgeFeatured")}
+                    </span>
+                  )}
+                </div>
+              )}
               {variant === "dossier" && (s.counter || s.verify) && (
                 <div className="dossier-meta">
                   {s.counter && <span>{t("story.counterpoint")}</span>}
@@ -814,7 +867,7 @@ function App() {
           [
             t("empty.frontPage"),
             t("empty.newsWire"),
-            t("empty.opportunities"),
+            historical ? t("edition.noOpportunities") : t("empty.opportunities"),
             t("empty.saved"),
           ][page]
         }
@@ -880,19 +933,9 @@ function App() {
   const activeSection = about || full ? -1 : page;
   const lead = home.stories[0];
   const related = home.stories.slice(1);
-  const supplemental = explore.slice(
-    0,
-    Math.max(0, (lead ? 2 : 3) - related.length),
-  );
-  const rightWire = explore.slice(supplemental.length);
   const sequence =
     page === 0
-      ? [
-          ...home.stories,
-          ...supplemental,
-          ...opportunities.slice(0, 3),
-          ...rightWire,
-        ]
+      ? [...home.stories, ...opportunities.slice(0, 3)]
       : page === 1
         ? newsList
         : page === 2
@@ -909,7 +952,7 @@ function App() {
       className={
         "app broadsheet-app " +
         (focused ? "focused " : "") +
-        (dark ? "night " : "") +
+        (styleMode === "night" ? "night " : styleMode === "sand" ? "sand " : "") +
         (Object.keys(drag).length ? "resizing" : "")
       }
       data-face={reading.face}
@@ -934,9 +977,16 @@ function App() {
         <header className="edition-bar">
           <div className="edition-bar-inner">
             <div className="edition-bar-left">
-              <span className="dateline">
-                {frontDate || t("shell.datelineFallback")}
-              </span>
+              {editionPage && today && !about && !full ? (
+                <div className="edition-picker">
+                  <button title={t("stats.prevDay")} disabled={day <= "2025-01-01"}
+                    onClick={() => chooseDay(offsetDay(day, -1))}><ChevronLeft /></button>
+                  <Calendar value={day} max={today} change={chooseDay} display={frontDate} />
+                  <button title={t("stats.nextDay")} disabled={!historical}
+                    onClick={() => chooseDay(offsetDay(day, 1))}><ChevronRight /></button>
+                  {historical && <button className="today" onClick={() => chooseDay(today)}>{t("calendar.today")}</button>}
+                </div>
+              ) : <span className="dateline">{frontDate || t("shell.datelineFallback")}</span>}
             </div>
             <span className="grow" />
             <div className="edition-bar-right">
@@ -1023,17 +1073,7 @@ function App() {
                 className="util-icon"
                 onClick={() => configure()}
               >
-                <Settings2 />
-              </button>
-              <button
-                title={
-                  dark ? t("shell.switchToLight") : t("shell.switchToDark")
-                }
-                aria-label={t("shell.toggleTheme")}
-                className="util-icon"
-                onClick={() => theme(!dark)}
-              >
-                {dark ? <Sun /> : <Moon />}
+                <SettingsIcon />
               </button>
             </div>
           </div>
@@ -1070,7 +1110,7 @@ function App() {
                 <img src="./swift.svg" alt={t("shell.aboutMe")} />
               </button>
               <button
-                onClick={() => visit(0)}
+                onClick={() => { setArchiveDay(""); visit(0); }}
                 title={t("shell.backToFrontPage")}
               >
                 <img className="rovin-type" src="./rovin.svg" alt="Rovin" />
@@ -1299,56 +1339,49 @@ function App() {
                 </div>
               )}
               {page === 4 ? (
-                <Stats current={home.stats} today={home.date} rev={rev} />
+                <Stats current={todayHome.stats} today={today} rev={rev} />
               ) : page === 1 ? (
                 <News rows={rows} rev={rev} setNewsList={setNewsList} />
               ) : (
-                <div key={page} className="scroll">
-                  {page === 0 ? (
-                    !home.brief &&
+                <div key={page + ":" + day} className="scroll">
+                  {historical && archive?.date !== day ? (
+                    <div className="empty">
+                      {archiveError || t("common.loading")}
+                      {archiveError && <button onClick={() => refresh(true)}>{t("common.retry")}</button>}
+                    </div>
+                  ) : page === 0 ? (
+                    !home.brief?.trim() &&
                     !home.stories.length &&
-                    !opportunities.length &&
-                    !explore.length ? (
+                    !opportunities.length ? (
                       <div className="empty broadsheet-empty">
-                        {t("front.emptyBroadsheet")}
+                        {historical ? t("edition.empty") : t("front.emptyBroadsheet")}
                       </div>
                     ) : (
-                      <div
-                        className={
-                          "broadsheet" + (rightWire.length ? "" : " solo")
-                        }
-                      >
+                      <div className="broadsheet solo">
                         <div className="front-main">
                           {lead && (
                             <div className="lead">{rows([lead], "lead")}</div>
                           )}
-                          {home.brief && (
+                          {home.brief?.trim() && (
                             <section
                               className={
-                                home.stories.length === 1
-                                  ? "editor-note standfirst"
-                                  : "editor-note"
+                                "editor-note" +
+                                (home.stories.length === 1 ? " standfirst" : "") +
+                                (isMultiBlockBrief(home.brief) ? " multi" : "")
                               }
                             >
-                              <h2>{t("front.dailyBrief")}</h2>
+                              <h2>
+                                {!historical
+                                  ? t("front.dailyBrief")
+                                  : day === yesterday
+                                    ? t("edition.yesterdayBrief")
+                                    : t("edition.brief")}
+                              </h2>
                               <Markdown text={home.brief} />
                             </section>
                           )}
                           {related.length > 0 && (
                             <div className="secondary">{rows(related)}</div>
-                          )}
-                          {supplemental.length > 0 && (
-                            <section className="front-section">
-                              <button onClick={() => visit(1)}>
-                                {lead
-                                  ? t("front.moreCoverage")
-                                  : t("front.newsWire")}{" "}
-                                <ArrowUpRight />
-                              </button>
-                              <div className="secondary">
-                                {rows(supplemental)}
-                              </div>
-                            </section>
                           )}
                           {opportunities.length > 0 && (
                             <section className="front-section front-opps">
@@ -1359,17 +1392,6 @@ function App() {
                             </section>
                           )}
                         </div>
-                        {rightWire.length > 0 && (
-                          <aside className="latest">
-                            <header>
-                              <h2>{t("front.latestWire")}</h2>
-                              <button onClick={() => visit(1)}>
-                                {t("front.all")} <ArrowUpRight />
-                              </button>
-                            </header>
-                            {rows(rightWire, "compact")}
-                          </aside>
-                        )}
                       </div>
                     )
                   ) : (
@@ -1601,7 +1623,7 @@ function App() {
           quick={quick}
           reading={reading}
           change={change}
-          dark={dark}
+          styleMode={styleMode}
           theme={theme}
           updateInfo={updateInfo}
           checkingUpdate={checkingUpdate}
@@ -1632,6 +1654,8 @@ function App() {
   );
 }
 
+const NEWS_PAGE_SIZE = 30;
+
 function News({
   setNewsList,
   rows,
@@ -1644,7 +1668,7 @@ function News({
   ) => React.ReactNode;
   rev: number;
 }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const [scope, set] = useState("keep"),
     [q, query] = useState(""),
     [filters, show] = useState(false);
@@ -1675,12 +1699,24 @@ function News({
           date,
           priority,
           offset: String(offset),
-          limit: "30",
+          limit: String(NEWS_PAGE_SIZE),
         });
         const result = await api("news?" + params);
         if (live) {
-          update(result);
-          setNewsList(result.items);
+          const total = Math.max(0, Number(result.total) || 0);
+          if (offset > 0 && offset >= total) {
+            more(Math.max(0, Math.floor((total - 1) / NEWS_PAGE_SIZE) * NEWS_PAGE_SIZE));
+            return;
+          }
+          const items = Array.isArray(result.items)
+            ? result.items.slice(0, NEWS_PAGE_SIZE)
+            : [];
+          update({
+            items,
+            total,
+            sources: Array.isArray(result.sources) ? result.sources : [],
+          });
+          setNewsList(items);
           fail("");
         }
       } catch (e) {
@@ -1697,6 +1733,8 @@ function News({
       clearTimeout(timer);
     };
   }, [scope, q, source, date, priority, offset, rev, attempt]);
+  const totalPages = Math.max(1, Math.ceil(data.total / NEWS_PAGE_SIZE));
+  const currentPage = Math.min(totalPages, Math.floor(offset / NEWS_PAGE_SIZE) + 1);
   return (
     <>
       <div className={"filters " + (filters ? "expanded" : "")}>
@@ -1822,14 +1860,22 @@ function News({
       </div>
       {!needs && !pending && !error && (
         <footer>
-          <small>{t("news.totalCount", { total: data.total })}</small>
+          <small>{t("news.totalCount", { total: formatNumber(data.total) })}</small>
           <span className="grow" />
-          <button disabled={!offset} onClick={() => more(offset - 30)}>
+          <button
+            disabled={!offset}
+            onClick={() => more(Math.max(0, offset - NEWS_PAGE_SIZE))}
+          >
             {t("common.prevPage")}
           </button>
+          {totalPages > 1 && (
+            <small>
+              {t("news.pageInfo", { page: currentPage, pages: totalPages })}
+            </small>
+          )}
           <button
-            disabled={offset + 30 >= data.total}
-            onClick={() => more(offset + 30)}
+            disabled={offset + NEWS_PAGE_SIZE >= data.total}
+            onClick={() => more(offset + NEWS_PAGE_SIZE)}
           >
             {t("common.nextPage")}
           </button>
@@ -1928,7 +1974,7 @@ function Reader({
     <section className="column reader" hidden={!active}>
       <header className="reader-bar">
         {focused && (
-          <button onClick={back}>
+          <button className="reader-back" onClick={back}>
             <ChevronLeft />
             {t("common.back")}
           </button>

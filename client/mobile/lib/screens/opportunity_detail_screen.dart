@@ -23,9 +23,8 @@ class OpportunityDetailScreen extends StatelessWidget {
 
   Future<void> _openUrl(BuildContext context, String rawUrl) async {
     if (!MobileApiClient.isSafeExternalUrl(rawUrl)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(context, '链接无效或协议不受支持'))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr(context, '链接无效或协议不受支持'))));
       return;
     }
     try {
@@ -35,9 +34,8 @@ class OpportunityDetailScreen extends StatelessWidget {
       );
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr(context, '无法打开外部浏览器'))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(tr(context, '无法打开外部浏览器'))));
       }
     }
   }
@@ -56,10 +54,17 @@ class OpportunityDetailScreen extends StatelessWidget {
         );
         final storiesMap = controller.storiesById;
 
-        final meta = <String>[
-          if (live.kind.isNotEmpty) live.kind,
-          loc.opportunityStatusLabel(live.status),
-          if (live.updatedAt.isNotEmpty) loc.beijingDateTime(live.updatedAt),
+        final kind = loc.opportunityKindLabel(live.kind);
+        final rawStatus = live.status.trim();
+        final statusLabel = rawStatus.isNotEmpty
+            ? loc.opportunityStatusLabel(rawStatus)
+            : '';
+        final updatedText = live.updatedAt.trim().isNotEmpty
+            ? loc.beijingDateTime(live.updatedAt)
+            : '';
+        final metaTail = <String>[
+          if (statusLabel.isNotEmpty) statusLabel,
+          if (updatedText.isNotEmpty) updatedText,
         ].join(' · ');
 
         return ReadingDesk(
@@ -69,7 +74,7 @@ class OpportunityDetailScreen extends StatelessWidget {
             appBar: AppBar(
               titleSpacing: 0,
               title: Text(
-                live.kind.isNotEmpty ? live.kind : loc.text('机会详情'),
+                kind.isNotEmpty ? kind : loc.text('机会详情'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -114,31 +119,26 @@ class OpportunityDetailScreen extends StatelessWidget {
               child: ListView(
                 padding: reading.padding(context),
                 children: [
-                  Text(live.title, style: reading.headline(p.ink)),
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                  if (metaTail.isNotEmpty) ...[
                     Text(
-                      meta,
-                      style: TextStyle(
-                        color: p.muted,
-                        fontSize: 13,
-                        fontFamily: 'Roboto',
-                      ),
+                      metaTail,
+                      style: TextStyle(color: p.muted, fontSize: 13),
                     ),
+                    const SizedBox(height: 10),
                   ],
-                  for (final section in [
-                    (loc.text('核心判断'), live.thesis, true),
-                    (loc.text('反证路径'), live.counter, false),
-                    (loc.text('验证路径'), live.verify, false),
-                  ])
-                    if (section.$2.trim().isNotEmpty) ...[
-                      const SizedBox(height: 20),
-                      _SectionBlock(
-                        label: section.$1,
-                        body: section.$2,
-                        borderColor: section.$3 ? p.ink : p.hairline,
-                      ),
-                    ],
+                  Text(live.title, style: reading.headline(p.ink)),
+                  if (live.thesis.trim().isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _SectionBlock(label: loc.text('核心判断'), body: live.thesis),
+                  ],
+                  if (live.counter.trim().isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _SectionBlock(label: loc.text('反证路径'), body: live.counter),
+                  ],
+                  if (live.verify.trim().isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    _SectionBlock(label: loc.text('验证路径'), body: live.verify),
+                  ],
                   if (live.url.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     const Divider(height: 0.7),
@@ -216,7 +216,7 @@ class OpportunityDetailScreen extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Text(
-          loc.text('关联情报 #{0}（不在近 30 天精选列表中）', [storyId]),
+          loc.text('关联情报 #{0}（不在本期重点中）', [storyId]),
           style: TextStyle(color: p.muted, fontSize: 13),
         ),
       );
@@ -287,19 +287,16 @@ class OpportunityDetailScreen extends StatelessWidget {
 }
 
 class _SectionBlock extends StatelessWidget {
-  const _SectionBlock({
-    required this.label,
-    required this.body,
-    required this.borderColor,
-  });
+  const _SectionBlock({required this.label, required this.body});
 
   final String label;
   final String body;
-  final Color borderColor;
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final paras = paragraphs(body);
+    if (paras.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -309,21 +306,14 @@ class _SectionBlock extends StatelessWidget {
             color: p.muted,
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
           ),
         ),
         const SizedBox(height: 8),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: borderColor, width: 2)),
+        for (var i = 0; i < paras.length; i++)
+          ReadingParagraph(
+            last: i == paras.length - 1,
+            child: SelectableText(paras[i], style: reading.style(p.ink)),
           ),
-          child: ReadingParagraph(
-            last: true,
-            child: SelectableText(body, style: reading.style(p.ink)),
-          ),
-        ),
       ],
     );
   }

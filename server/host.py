@@ -113,11 +113,18 @@ def control(action, payload):
         if engine not in ENGINES:
             raise ValueError()
         env = {k:v for k,v in os.environ.items() if not k.startswith("YOURRADAR_")}
-        result = subprocess.run(["node",str(ROOT/"core/harness/models.ts"),engine],
+        instance = payload.get("nativeId", "")
+        if not isinstance(instance, str) or (instance and not re.fullmatch("[a-f0-9]{16,64}", instance)):
+            raise ValueError()
+        result = subprocess.run(["node",str(ROOT/"core/harness/models.ts"),engine,instance],
                                 cwd=WORK,env=env,timeout=14,capture_output=True,check=True)
         return json.loads(result.stdout)
     if action == "models":
         return models(payload)
+    if action == "automation":
+        if "stop" in payload:
+            jobs.stop(jobs.AUTOMATION, payload["stop"])
+        return {"turns": jobs.history(jobs.AUTOMATION, payload.get("before"))}
     if action == "threads":
         return jobs.thread_list()
     if action == "thread":
@@ -131,8 +138,8 @@ def control(action, payload):
         cfg = config()
         if not cfg["agent"]:
             return {"error":"请先在设置中选择 Agent 模型。"}
-        if cfg["engine"]=="api" and not cfg["hasKey"]:
-            return {"error":"请先设置共享连接。"}
+        if cfg["engine"]=="api" and (not cfg["hasKey"] or not cfg["endpoint"]):
+            return {"error":"请先设置研究与对话的 API 连接。"}
         text = payload["text"]
         if payload.get("files"):
             text += save_files(payload["files"])

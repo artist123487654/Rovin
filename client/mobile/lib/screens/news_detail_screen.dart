@@ -133,9 +133,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
   Future<void> _openExternal(String rawUrl) async {
     if (!MobileApiClient.isSafeExternalUrl(rawUrl)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr(context, '链接无效或协议不受支持'))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr(context, '链接无效或协议不受支持'))));
       return;
     }
     try {
@@ -145,9 +144,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr(context, '无法打开外部浏览器'))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(tr(context, '无法打开外部浏览器'))));
       }
     }
   }
@@ -161,7 +159,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
     return ReadingDesk(
       controller: widget.controller,
-      reference: '${loc.text('新闻')} #${widget.item.id} · ${widget.item.displayTitle}',
+      reference:
+          '${loc.text('新闻')} #${widget.item.id} · ${widget.item.displayTitle}',
       builder: (ask) => Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
@@ -271,11 +270,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     );
   }
 
-  Widget _buildContent(
-    BuildContext context,
-    AppPalette p,
-    MobileNewsDetail d,
-  ) {
+  Widget _buildContent(BuildContext context, AppPalette p, MobileNewsDetail d) {
     final loc = l10n(context);
     final metaParts = <String>[
       if (d.sourceName.isNotEmpty) d.sourceName,
@@ -290,6 +285,17 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final hasBody = bodyParas.isNotEmpty;
     final hasAnyText = sourceParas.isNotEmpty;
     final hasTranslation = zhParas.isNotEmpty;
+    final actionStyle = TextButton.styleFrom(
+      foregroundColor: p.secondary,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      minimumSize: const Size(44, 36),
+      textStyle: const TextStyle(
+        fontFamily: 'Roboto',
+        fontFamilyFallback: ['Noto Sans CJK SC', 'sans-serif'],
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+      ),
+    );
 
     return ListView(
       padding: reading.padding(context),
@@ -297,10 +303,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
         Text(d.displayTitle, style: reading.headline(p.ink)),
         if (d.hasTranslation) ...[
           const SizedBox(height: 6),
-          SelectableText(
-            d.title,
-            style: TextStyle(color: p.muted, fontSize: 13.5, height: 1.45),
-          ),
+          SelectableText(d.title, style: reading.subtitle(p.muted)),
         ],
         if (metaParts.isNotEmpty || d.priority != null) ...[
           const SizedBox(height: 10),
@@ -359,26 +362,23 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             ),
             child: SelectableText(
               d.selectedWhy,
-              style: TextStyle(color: p.secondary, fontSize: 13.8, height: 1.6),
+              style: reading.subtitle(p.summary),
             ),
           ),
         ],
 
         // Action bar: on-demand fetch body & 初筛模型 translate
         if (!hasBody || hasAnyText) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 6),
           Wrap(
-            spacing: 10,
-            runSpacing: 8,
+            spacing: 12,
+            runSpacing: 0,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (!hasBody && MobileApiClient.isSafeExternalUrl(d.url))
-                OutlinedButton.icon(
+                TextButton.icon(
                   onPressed: _fetchingBody ? null : _fetchBodyOnDemand,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: p.accent,
-                    side: BorderSide(color: p.accent, width: 0.9),
-                  ),
+                  style: actionStyle,
                   icon: _fetchingBody
                       ? SizedBox(
                           width: 14,
@@ -392,31 +392,28 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   label: Text(loc.text(_fetchingBody ? '正在读取全文...' : '读取全文')),
                 ),
               if (hasAnyText && !hasTranslation)
-                OutlinedButton.icon(
-                  onPressed: _translating ? null : _translateOnDemand,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: p.accent,
-                    side: BorderSide(color: p.accent, width: 0.9),
+                Tooltip(
+                  message: loc.text('使用初筛/翻译模型翻译正文'),
+                  child: TextButton.icon(
+                    onPressed: _translating ? null : _translateOnDemand,
+                    style: actionStyle,
+                    icon: _translating
+                        ? SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: p.accent,
+                            ),
+                          )
+                        : const Icon(Icons.translate_rounded, size: 16),
+                    label: Text(loc.text(_translating ? '翻译中...' : '翻译')),
                   ),
-                  icon: _translating
-                      ? SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: p.accent,
-                          ),
-                        )
-                      : const Icon(Icons.translate_rounded, size: 16),
-                  label: Text(loc.text(_translating ? '翻译中...' : '翻译')),
                 ),
               if (hasTranslation)
-                OutlinedButton.icon(
+                TextButton.icon(
                   onPressed: _cycleReadMode,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: p.accent,
-                    side: BorderSide(color: p.accent, width: 0.9),
-                  ),
+                  style: actionStyle,
                   icon: const Icon(Icons.swap_horiz_rounded, size: 16),
                   label: Text(
                     loc.text(switch (_readMode) {
@@ -440,7 +437,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
         if (summaryParas.isNotEmpty &&
             d.summary.trim() != d.content.trim()) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 6),
           const Divider(height: 0.7),
           const SizedBox(height: 14),
           Row(

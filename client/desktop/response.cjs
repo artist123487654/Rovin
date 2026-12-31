@@ -9,7 +9,7 @@ const MAIN_DICT = {
     profileOpenFailed: "无法打开个人资料",
     profileConflict: "资料已更新，请复制草稿后重新打开",
     profileTooLarge: "内容请控制在 64 KB 内",
-    startViaCmd: "请用 Rovin 的 start.cmd 启动主机",
+    startViaCmd: "请用 Rovin 的 Rovin.cmd 启动主机",
     invalidRequest: "无效请求",
     connectTimeout: "连接主机超时，请检查网络。",
     connectFailed: "无法连接主机，请检查网络和主机运行状态。",
@@ -60,7 +60,7 @@ const MAIN_DICT = {
     profileConflict:
       "Profile was updated elsewhere. Copy your draft and reopen.",
     profileTooLarge: "Content must be 64 KB or smaller",
-    startViaCmd: "Please launch the host using Rovin's start.cmd",
+    startViaCmd: "Please launch the host using Rovin's Rovin.cmd",
     invalidRequest: "Invalid request",
     connectTimeout: "Connection to host timed out. Please check your network.",
     connectFailed:
@@ -145,6 +145,10 @@ function parseResponse(route, status, text) {
   }
   if (!result || typeof result !== "object") throw invalid;
   if (status >= 400 || result.error) {
+    if (currentLocale === "en-US" && route.endsWith("/fetch-body")) {
+      if (result.error === "source_timeout") throw Error("The source website timed out. Try again later or open the original.");
+      if (result.error === "fetch_failed") throw Error("Could not extract the article. Try opening the original.");
+    }
     const detail = result.message || result.error;
     if (typeof detail === "string") throw Error(detail);
     throw invalid;

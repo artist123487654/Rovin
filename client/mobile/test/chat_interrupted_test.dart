@@ -13,6 +13,7 @@ class _ChatStateController extends MobileController {
   List<Map<String, dynamic>> remoteTurns = [];
   int homeRefreshes = 0;
   int historyCalls = 0;
+  Map<String, dynamic>? approval, decision, sent;
   final List<String> sentTexts = [];
 
   @override
@@ -53,9 +54,25 @@ class _ChatStateController extends MobileController {
   ]) async {
     if (action == 'history') {
       historyCalls++;
-      return {'turns': remoteTurns};
+      return {'turns': remoteTurns, 'approval': approval};
+    }
+    if (action == 'approval') {
+      decision = data;
+      approval = null;
+      return {'ok': true};
+    }
+    if (action == 'config') {
+      return {'engine': 'codex', 'agent': 'test-model'};
+    }
+    if (action == 'native') {
+      return {
+        'efforts': {
+          'test-model': ['low', 'xhigh'],
+        },
+      };
     }
     if (action == 'send') {
+      sent = data;
       final text = (data['text'] ?? '').toString();
       sentTexts.add(text);
       remoteTurns = [
@@ -83,6 +100,55 @@ UpdateController _silentUpdateController() => UpdateController(
 
 void main() {
   testWidgets(
+    'long chat follows the latest turn, forwards effort, hides approval UI, and sends review false',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final controller = _ChatStateController()
+        ..remoteTurns = List.generate(
+          45,
+          (i) => {
+            'id': i,
+            'source': 'user',
+            'prompt': 'question $i',
+            'status': 'done',
+            'reply': 'answer $i',
+          },
+        )
+        ..approval = {
+          'id': 'a1',
+          'title': '执行命令',
+          'detail': 'sample operation',
+        };
+      final updates = _silentUpdateController();
+      await tester.pumpWidget(
+        YourRadarApp(mobileController: controller, updateController: updates),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('对话').last);
+      await tester.pumpAndSettle();
+      expect(find.text('answer 44').hitTestable(), findsOneWidget);
+      expect(find.text('test-model'), findsOneWidget);
+      expect(find.byTooltip('命令审批'), findsNothing);
+      expect(find.text('查看待审批操作'), findsNothing);
+      await tester.tap(find.byTooltip('思考强度'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('xhigh'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'next turn');
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+      expect(controller.sent?['review'], false);
+      expect(controller.sent?['effort'], 'xhigh');
+      expect(controller.decision, isNull);
+      expect(find.text('next turn').hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      updates.dispose();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
     'interrupted turn displays alert badge, fallback text, converged tools and allows follow-up',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -105,10 +171,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(
-          mobileController: controller,
-          updateController: updates,
-        ),
+        YourRadarApp(mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -143,6 +206,7 @@ void main() {
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
       expect(controller.sentTexts, ['继续刚才的分析']);
+      expect(controller.sent?['review'], false);
       expect(find.text('等待中'), findsOneWidget);
       expect(find.text('等待执行…'), findsOneWidget);
 
@@ -170,10 +234,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(
-          mobileController: controller,
-          updateController: updates,
-        ),
+        YourRadarApp(mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -262,10 +323,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(
-          mobileController: controller,
-          updateController: updates,
-        ),
+        YourRadarApp(mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -307,10 +365,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(
-          mobileController: controller,
-          updateController: updates,
-        ),
+        YourRadarApp(mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 

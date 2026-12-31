@@ -66,6 +66,7 @@ export function Choice({
   value,
   change,
   icon,
+  note,
   heading = false,
   searchable = false,
 }: {
@@ -74,6 +75,7 @@ export function Choice({
   value: string;
   change: (id: string) => void;
   icon?: React.ReactNode;
+  note?: string;
   heading?: boolean;
   searchable?: boolean;
 }) {
@@ -152,7 +154,7 @@ export function Choice({
         type="button"
         className="trigger"
         aria-label={label}
-        title={heading ? label : undefined}
+        title={heading && current ? [label, current.name].join(" · ") : heading ? label : undefined}
         aria-expanded={open}
         aria-haspopup="listbox"
         onClick={() => {
@@ -202,6 +204,7 @@ export function Choice({
             ))}
             {!list.length && <small>{t("choice.noMatch", { label })}</small>}
           </div>
+          {note && <small className="choice-note">{note}</small>}
         </div>
       )}
     </div>
@@ -213,11 +216,13 @@ export function Calendar({
   change,
   max,
   clear = false,
+  display,
 }: {
   value: string;
   change: (s: string) => void;
   max?: string;
   clear?: boolean;
+  display?: string;
 }) {
   const { t, formatMonthYear } = useI18n();
   const { anchor, menu, open, set, id, close } = useMenu();
@@ -264,7 +269,7 @@ export function Calendar({
         }}
       >
         <CalendarDays />
-        <span>{value || t("calendar.allDates")}</span>
+        <span>{display || value || t("calendar.allDates")}</span>
         <ChevronDown />
       </button>
       {open && (

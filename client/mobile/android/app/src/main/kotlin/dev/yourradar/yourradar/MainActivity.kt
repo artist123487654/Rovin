@@ -54,26 +54,72 @@ class MainActivity : FlutterActivity() {
         val cb=pending ?:return
         if(resultCode!=RESULT_OK){capture.delete();pending=null;cb.success(null);return}
         Thread {
-            val code=runCatching {
-                val options=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
-                android.graphics.BitmapFactory.decodeFile(capture.path,options)
-                options.inJustDecodeBounds=false
-                options.inSampleSize=maxOf(1,maxOf(options.outWidth,options.outHeight)/1400)
-                val bitmap=android.graphics.BitmapFactory.decodeFile(capture.path,options)!!
-                val w=bitmap.width
-                val h=bitmap.height
-                val pixels=IntArray(w*h)
-                bitmap.getPixels(pixels,0,w,0,0,w,h)
-                bitmap.recycle()
-                val source=com.google.zxing.RGBLuminanceSource(w,h,pixels)
-                com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source))).text
-            }.getOrNull()
+            val code = runCatching { decodeQrFile(capture.path) }.getOrNull()
             capture.delete()
-            runOnUiThread{
-                pending=null
-                if(code!=null)cb.success(code) else cb.error("SCAN","请让二维码占据画面中央，再拍一次",null)
+            runOnUiThread {
+                pending = null
+                if (code != null) cb.success(code) else cb.error("SCAN", "未能识别二维码，请对准二维码重新拍摄", null)
             }
         }.start()
+    }
+
+    private fun decodeQrFile(path: String): String? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > 2200 || bounds.outHeight / sample > 2200) {
+            sample *= 2
+        }
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = android.graphics.BitmapFactory.decodeFile(path, opts) ?: return null
+        try {
+            val w = bitmap.width
+            val h = bitmap.height
+            val pixels = IntArray(w * h)
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            val full = com.google.zxing.RGBLuminanceSource(w, h, pixels)
+            val hints = mapOf(
+                com.google.zxing.DecodeHintType.TRY_HARDER to true,
+                com.google.zxing.DecodeHintType.POSSIBLE_FORMATS to listOf(com.google.zxing.BarcodeFormat.QR_CODE),
+                com.google.zxing.DecodeHintType.ALSO_INVERTED to true,
+            )
+            val reader = com.google.zxing.MultiFormatReader().apply { setHints(hints) }
+
+            fun trySource(src: com.google.zxing.LuminanceSource): String? {
+                for (binarizer in listOf(
+                    com.google.zxing.common.HybridBinarizer(src),
+                    com.google.zxing.common.GlobalHistogramBinarizer(src),
+                )) {
+                    try {
+                        reader.reset()
+                        val text = reader.decodeWithState(com.google.zxing.BinaryBitmap(binarizer)).text
+                        if (!text.isNullOrEmpty()) return text
+                    } catch (_: Exception) {
+                    }
+                }
+                return null
+            }
+
+            // 1. Try full image first.
+            trySource(full)?.let { return it }
+
+            // 2. Try center 65% crop (handles screen glare / distant shots).
+            val cw = (w * 0.65f).toInt().coerceAtLeast(1)
+            val ch = (h * 0.65f).toInt().coerceAtLeast(1)
+            val cx = (w - cw) / 2
+            val cy = (h - ch) / 2
+            trySource(full.crop(cx, cy, cw, ch))?.let { return it }
+
+            // 3. Try tighter center 45% crop.
+            val cw2 = (w * 0.45f).toInt().coerceAtLeast(1)
+            val ch2 = (h * 0.45f).toInt().coerceAtLeast(1)
+            trySource(full.crop((w - cw2) / 2, (h - ch2) / 2, cw2, ch2))?.let { return it }
+
+            return null
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun secret(

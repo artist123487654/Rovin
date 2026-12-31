@@ -8,7 +8,7 @@ import os
 import sqlite3
 import urllib.parse
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,20 @@ from .text_utils import (
     utc_now,
 )
 
-SCHEMA_VERSION = "4"
+BEIJING_TZ = timezone(timedelta(hours=8))
+
+
+def beijing_day_bounds(now: datetime | None = None) -> tuple[str, str]:
+    """Return [start_utc_iso, end_utc_iso) covering Beijing calendar today."""
+    dt = now or utc_now()
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    bj_dt = dt.astimezone(BEIJING_TZ)
+    start_bj = datetime(bj_dt.year, bj_dt.month, bj_dt.day, 0, 0, 0, tzinfo=BEIJING_TZ)
+    end_bj = start_bj + timedelta(days=1)
+    return format_iso_utc(start_bj), format_iso_utc(end_bj)
+
+SCHEMA_VERSION = "5"
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -201,6 +214,13 @@ CREATE TABLE IF NOT EXISTS triage_wakes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_triage_wakes_triggered ON triage_wakes(triggered_at DESC);
+
+CREATE TABLE IF NOT EXISTS brief_entries (
+    date TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    content TEXT NOT NULL,
+    PRIMARY KEY(date, content)
+);
 
 CREATE TABLE IF NOT EXISTS daily_briefs (
     date TEXT PRIMARY KEY,
@@ -395,6 +415,7 @@ class IntelligenceDB:
             "triage_runs",
             "triage_wakes",
             "daily_briefs",
+            "brief_entries",
             "story_reviews",
             "opportunities",
             "opportunity_stories",
@@ -2022,6 +2043,7 @@ class IntelligenceDB:
         keep_days: int = 90,
         dry_run: bool = False,
         vacuum: bool = False,
+        protect_pending: bool = False,
         now: datetime | None = None,
     ) -> dict[str, Any]:
         """Delete items untouched (fetched_at & updated_at) for longer than keep_days,
@@ -2038,13 +2060,27 @@ class IntelligenceDB:
             else 0
         )
 
+        # Only protect untriaged groups still in Beijing today's auto-triage window;
+        # expired historical untriaged items must not be retained forever.
+        params: list[Any] = [cutoff, cutoff]
+        screened = ""
+        if protect_pending:
+            bj_today_start, _ = beijing_day_bounds(ref_dt)
+            screened = """AND NOT EXISTS (
+                SELECT 1 FROM story_groups g
+                LEFT JOIN triage_results t ON t.group_id = g.id
+                WHERE g.id = items.group_id
+                  AND g.first_seen_at >= ?
+                  AND (t.group_id IS NULL OR t.last_triaged_seq < g.latest_seq)
+            )"""
+            params.append(bj_today_start)
         rows = self.conn.execute(
-            """
+            f"""
             SELECT id, group_id
             FROM items
-            WHERE fetched_at < ? AND updated_at < ?
+            WHERE fetched_at < ? AND updated_at < ? {screened}
             """,
-            (cutoff, cutoff),
+            params,
         ).fetchall()
         item_ids = [int(r["id"]) for r in rows]
         affected_groups = sorted({int(r["group_id"]) for r in rows})
@@ -2267,48 +2303,69 @@ class IntelligenceDB:
     # ------------------------------------------------------------------
     # Triage candidate pool, metrics, and activation state
     # ------------------------------------------------------------------
+    def untriaged_ids(
+        self,
+        *,
+        limit: int = 0,
+        since_hours: float | None = None,
+        first_seen_since: str | None = None,
+        first_seen_until: str | None = None,
+        now: datetime | None = None,
+    ) -> list[int]:
+        """Snapshot IDs only. No cursor or read transaction spans model calls."""
+        params: list[Any] = []
+        windows: list[str] = []
+        if since_hours and since_hours > 0:
+            ref_dt = now or utc_now()
+            windows.append("AND g.last_updated_at >= ?")
+            params.append(format_iso_utc(ref_dt - timedelta(hours=since_hours)))
+        else:
+            if first_seen_since:
+                windows.append("AND g.first_seen_at >= ?")
+                params.append(first_seen_since)
+            if first_seen_until:
+                windows.append("AND g.first_seen_at < ?")
+                params.append(first_seen_until)
+        window = " ".join(windows)
+        rows = self.conn.execute(f"""
+            SELECT g.id FROM story_groups g
+            LEFT JOIN triage_results tr ON tr.group_id=g.id
+            WHERE (tr.group_id IS NULL OR g.latest_seq > tr.last_triaged_seq) {window}
+            ORDER BY CASE WHEN g.latest_published_at != '' AND g.latest_published_at <= g.last_updated_at
+                          THEN g.latest_published_at ELSE g.last_updated_at END DESC,
+                     g.latest_seq DESC, g.id DESC
+            LIMIT ?""", (*params, limit if limit > 0 else -1))
+        return [row[0] for row in rows]
+
     def get_untriaged_groups(
         self,
         *,
-        limit: int = 500,
-        since_hours: float | None = 24.0,
+        limit: int = 0,
+        since_hours: float | None = None,
+        first_seen_since: str | None = None,
+        first_seen_until: str | None = None,
+        now: datetime | None = None,
+        ids: list[int] | None = None,
     ) -> list[dict[str, Any]]:
-        """Return story_groups whose latest_seq has not yet been triaged."""
-        params: list[Any] = []
-        time_clause = ""
-        if since_hours is not None and since_hours > 0:
-            cutoff = format_iso_utc(utc_now() - timedelta(hours=float(since_hours)))
-            time_clause = "AND g.last_updated_at >= ?"
-            params.append(cutoff)
-        params.append(max(1, int(limit)))
-
-        rows = self.conn.execute(
-            f"""
-            SELECT g.id AS group_id,
-                   g.canonical_title AS title,
-                   g.category,
-                   g.latest_published_at,
-                   g.first_seen_at,
-                   g.last_updated_at,
-                   g.latest_seq,
-                   g.source_count,
-                   g.item_count,
+        if ids is None:
+            ids = self.untriaged_ids(
+                limit=limit,
+                since_hours=since_hours,
+                first_seen_since=first_seen_since,
+                first_seen_until=first_seen_until,
+                now=now,
+            )
+        if not ids:
+            return []
+        rows = self.conn.execute("""
+            SELECT g.id AS group_id, g.canonical_title AS title, g.category,
+                   g.latest_published_at, g.first_seen_at, g.last_updated_at,
+                   g.latest_seq, g.source_count, g.item_count,
                    COALESCE(li.source_name, '') AS lead_source,
                    COALESCE(li.summary, '') AS lead_summary
-            FROM story_groups g
-            LEFT JOIN triage_results tr ON tr.group_id = g.id
-            LEFT JOIN items li ON li.id = g.lead_item_id
-            WHERE (tr.group_id IS NULL OR g.latest_seq > tr.last_triaged_seq)
-              {time_clause}
-            -- A newly subscribed archive must not crowd out current reporting.
-            -- Use local ingestion time for missing or future feed timestamps.
-            ORDER BY CASE WHEN g.latest_published_at != '' AND g.latest_published_at <= g.last_updated_at
-                          THEN g.latest_published_at ELSE g.last_updated_at END DESC,
-                     g.latest_seq DESC
-            LIMIT ?
-            """,
-            params,
-        ).fetchall()
+            FROM json_each(?) batch JOIN story_groups g ON g.id=batch.value
+            LEFT JOIN items li ON li.id=g.lead_item_id
+            ORDER BY batch.key""", (json.dumps(ids),))
         return [dict(r) for r in rows]
 
     def save_triage_batch(
@@ -2370,6 +2427,57 @@ class IntelligenceDB:
                     ),
                 )
 
+    def wake_checkpoint(self):
+        """One last successful batch. Legacy installs have turn timestamps only."""
+        path = self.db_path.with_name("runtime.db")
+        if self.db_path.name != "radar.db" or not path.is_file():
+            return 0, "", "[]"
+        runtime = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            tables = {r[0] for r in runtime.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "radar_checkpoint" in tables:
+                checkpoint = runtime.execute(
+                    "SELECT turn_id,started,versions FROM radar_checkpoint WHERE slot=1").fetchone()
+                if checkpoint:
+                    return checkpoint
+            if "turns" in tables and "activity" in {r[1] for r in runtime.execute("PRAGMA table_info(turns)")}:
+                previous = runtime.execute("""SELECT activity FROM turns WHERE source IN ('radar','wake/-1')
+                    AND status='done' ORDER BY id DESC LIMIT 1""").fetchone()
+                if previous:
+                    try:
+                        started = int(json.loads(previous[0])["started"]) / 1000
+                        return 0, datetime.fromtimestamp(started, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "[]"
+                    except (ValueError, KeyError, TypeError, OverflowError, OSError):
+                        pass
+            return 0, "", "[]"
+        finally:
+            runtime.close()
+
+    @staticmethod
+    def _undelivered(checkpoint):
+        turn, started, versions = checkpoint
+        if not turn:
+            return ("tr.triaged_at > ?", [started]) if started else ("1", [])
+        # Row-value IN materializes the snapshot once, including for large queues.
+        return ("""(tr.group_id,tr.last_triaged_seq) NOT IN
+            (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))""", [versions])
+
+    def has_pending_triaged_candidates(
+        self, checkpoint: tuple[int, str, str] | None = None
+    ) -> bool:
+        cp = self.wake_checkpoint() if checkpoint is None else checkpoint
+        extra, params = self._undelivered(cp)
+        row = self.conn.execute(
+            f"""
+            SELECT 1 FROM triage_results tr
+            JOIN story_groups g ON g.id = tr.group_id
+            WHERE tr.decision = 'keep' AND tr.consumed_at = '' AND {extra}
+            LIMIT 1
+            """,
+            params,
+        ).fetchone()
+        return row is not None
+
     def list_triaged_candidates(
         self,
         *,
@@ -2385,6 +2493,9 @@ class IntelligenceDB:
         params: list[Any] = [decision]
         if pending_only:
             where.append("tr.consumed_at = ''")
+            extra, args = self._undelivered(self.wake_checkpoint())
+            where.append(extra)
+            params.extend(args)
         if hours is not None and hours > 0:
             cutoff = format_iso_utc(utc_now() - timedelta(hours=float(hours)))
             where.append("tr.triaged_at >= ?")
@@ -2481,33 +2592,28 @@ class IntelligenceDB:
         self,
         *,
         urgent_dedup_hours: float = 6.0,
+        now: datetime | None = None,
     ) -> dict[str, Any]:
-        pending_count = int(
-            self.conn.execute(
-                "SELECT COUNT(*) FROM triage_results WHERE decision = 'keep' AND consumed_at = ''"
-            ).fetchone()[0]
-        )
+        checkpoint = self.wake_checkpoint()
+        extra, params = self._undelivered(checkpoint)
+        where = "tr.decision='keep' AND tr.consumed_at='' AND " + extra
+        pending_count = self.conn.execute(
+            "SELECT COUNT(*) FROM triage_results tr WHERE " + where, params).fetchone()[0]
         urgent_rows = self.conn.execute(
-            """
-            SELECT tr.group_id, tr.event_key, tr.matched_topic, tr.reason, tr.triaged_at,
-                   g.canonical_title AS title
-            FROM triage_results tr
-            JOIN story_groups g ON g.id = tr.group_id
-            WHERE tr.decision = 'keep' AND tr.consumed_at = '' AND tr.urgent = 1
-            ORDER BY tr.triaged_at DESC
-            """
-        ).fetchall()
-
+            f"""SELECT tr.group_id, tr.event_key, tr.matched_topic, tr.reason, tr.triaged_at,
+                       g.canonical_title AS title
+                FROM triage_results tr JOIN story_groups g ON g.id=tr.group_id
+                WHERE {where} AND tr.urgent=1 ORDER BY tr.triaged_at DESC""", params).fetchall()
         last_wake = self.conn.execute(
-            "SELECT triggered_at, trigger_type, status FROM triage_wakes WHERE status = 'ok' ORDER BY triggered_at DESC LIMIT 1"
+            "SELECT triggered_at, trigger_type FROM triage_wakes WHERE status='ok' ORDER BY id DESC LIMIT 1"
         ).fetchone()
-
         dedup_cutoff = format_iso_utc(
-            utc_now() - timedelta(hours=max(0.1, float(urgent_dedup_hours)))
+            (now or utc_now()) - timedelta(hours=max(0.1, float(urgent_dedup_hours)))
         )
         recent_wake_rows = self.conn.execute(
-            "SELECT urgent_keys FROM triage_wakes WHERE status = 'ok' AND triggered_at >= ?",
-            (dedup_cutoff,),
+            """SELECT urgent_keys FROM triage_wakes WHERE triggered_at >= ?
+               AND (status='ok' OR (status='queued' AND triggered_at <= ?))""",
+            (dedup_cutoff, checkpoint[1]),
         ).fetchall()
         recent_urgent_keys: set[str] = set()
         for r in recent_wake_rows:
@@ -2523,7 +2629,8 @@ class IntelligenceDB:
         return {
             "pending_count": pending_count,
             "pending_urgent": [dict(r) for r in urgent_rows],
-            "last_wake_at": last_wake["triggered_at"] if last_wake else "",
+            "checkpoint_turn": checkpoint[0],
+            "last_wake_at": checkpoint[1] or (last_wake["triggered_at"] if last_wake else ""),
             "last_wake_type": last_wake["trigger_type"] if last_wake else "",
             "recent_urgent_keys": sorted(recent_urgent_keys),
         }
@@ -2611,7 +2718,6 @@ class IntelligenceDB:
                    COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
                    COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
                    COALESCE(SUM(total_tokens), 0) AS total_tokens,
-                   COALESCE(SUM(estimated_cost_cny), 0.0) AS estimated_cost_cny,
                    COALESCE(SUM(wake_triggered), 0) AS wakes_triggered
             FROM triage_runs
             WHERE started_at >= ?
@@ -2630,7 +2736,7 @@ class IntelligenceDB:
                 """
                 SELECT id, started_at, model, scanned_groups, kept_groups,
                        dropped_groups, urgent_groups, total_tokens,
-                       estimated_cost_cny, wake_triggered, wake_reason,
+                       wake_triggered, wake_reason,
                        summary, error
                 FROM triage_runs
                 ORDER BY id DESC
@@ -2654,8 +2760,10 @@ class IntelligenceDB:
                 "completion": int(agg["completion_tokens"]),
                 "total": int(agg["total_tokens"]),
             },
-            "estimated_cost_cny": round(float(agg["estimated_cost_cny"]), 6),
             "wakes_triggered": int(agg["wakes_triggered"]),
+            "untriaged_groups": self.conn.execute("""
+                SELECT count(*) FROM story_groups g LEFT JOIN triage_results t ON t.group_id=g.id
+                WHERE t.group_id IS NULL OR g.latest_seq>t.last_triaged_seq""").fetchone()[0],
             "pending_candidates": pending["pending_count"],
             "pending_urgent": len(pending["pending_urgent"]),
             "last_wake_at": pending["last_wake_at"],

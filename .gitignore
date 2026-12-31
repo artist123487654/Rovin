@@ -7,3 +7,12 @@ __pycache__/
 *.key
 .yourradar/
 *.log
+.rovin-home
+connection.json
+*.jks
+*.keystore
+key.properties
+
+*.p12
+*.pfx
+*.dpapi

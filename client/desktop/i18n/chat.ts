@@ -23,8 +23,9 @@ export const chatZh = {
   "chat.turn.interruptedNote": "任务已中断，可重新发送继续。",
 
   // Reply metadata & copy
-  "chat.meta.tokensTip": "输入 {prompt} · 输出 {completion}",
+  "chat.meta.tokensTip": "输入 {prompt} · 缓存命中 {cached}\n输出 {completion} · 共 {total} tokens",
   "chat.meta.tokens": "{count} tokens",
+  "chat.copy.prompt": "复制消息",
   "chat.copy.reply": "复制回复",
   "chat.copy.copied": "已复制",
   "chat.copy.failed": "复制失败",
@@ -82,8 +83,6 @@ export const chatZh = {
 
   // Command approval policy
   "chat.policy.label": "命令审批",
-  "chat.policy.buttonTip": "命令审批 · {mode}",
-  "chat.policy.popoverTitle": "命令审批 · 当前会话",
   "chat.policy.ask": "逐次询问",
   "chat.policy.auto": "自动审批",
   "chat.policy.deny": "自动拒绝",
@@ -175,8 +174,9 @@ export const chatEn: Record<keyof typeof chatZh, string> = {
   "chat.turn.interruptedNote": "Task interrupted. Send again to continue.",
 
   // Reply metadata & copy
-  "chat.meta.tokensTip": "In {prompt} · Out {completion}",
+  "chat.meta.tokensTip": "Input {prompt} · Cached {cached}\nOutput {completion} · Total {total} tokens",
   "chat.meta.tokens": "{count} tokens",
+  "chat.copy.prompt": "Copy message",
   "chat.copy.reply": "Copy reply",
   "chat.copy.copied": "Copied",
   "chat.copy.failed": "Copy failed",
@@ -234,8 +234,6 @@ export const chatEn: Record<keyof typeof chatZh, string> = {
 
   // Command approval policy
   "chat.policy.label": "Command approval",
-  "chat.policy.buttonTip": "Command approval · {mode}",
-  "chat.policy.popoverTitle": "Command approval · This chat",
   "chat.policy.ask": "Ask every time",
   "chat.policy.auto": "Auto-approve",
   "chat.policy.deny": "Auto-deny",

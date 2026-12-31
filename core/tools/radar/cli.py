@@ -173,6 +173,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
+    prompt = sub.add_parser("triage-prompt", parents=[common], help="查看或调整下一轮初筛的筛选指引")
+    update = prompt.add_mutually_exclusive_group()
+    update.add_argument("--set", dest="text", help="新指引全文")
+    update.add_argument("--file", help="UTF-8 文本路径，- 表示标准输入")
+    update.add_argument("--restore", action="store_true", help="恢复上次修改前的指引")
+    update.add_argument("--reset", action="store_true", help="恢复产品默认指引")
     interests = sub.add_parser("interests", parents=[common], help="查看或更新可发给初筛模型的兴趣摘要，不读取 ME.md")
     action = interests.add_mutually_exclusive_group()
     action.add_argument("--set", metavar="TEXT", help="保存不含隐私的偏好，最多 1200 字")
@@ -209,6 +215,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--brief", action="store_true", help="Compact output (id, title, time, sources)")
     _add_time_args(p_search)
     _add_filter_page_args(p_search)
+
+    batch = sub.add_parser("batch-read", parents=[common], help="Read several stories without moving the read cursor")
+    batch.add_argument("ids", nargs="+", type=int, metavar="ID")
+    batch.add_argument("--full", action="store_true", help="Include all available source texts")
 
     # read
     p_read = sub.add_parser("read", parents=[common], help="Read a story group/item or manage read cursor")
@@ -262,8 +272,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_triage.add_argument("--me", default=str(DEFAULT_ME_PATH), help="Path to workspace/ME.md")
     p_triage.add_argument("--batch-size", type=int, help="Override groups per LLM batch")
     p_triage.add_argument("--max-groups", type=int, help="Override max untriaged groups per run")
-    p_triage.add_argument("--lookback-hours", type=float, help="Only triage groups updated within N hours")
-    p_triage.add_argument("--force", action="store_true", help="Ignore triage_interval_minutes and paused state")
+    p_triage.add_argument("--lookback-hours", type=float, help="Manual override: triage groups updated within N hours (default: Beijing today by first_seen_at)")
+    p_triage.add_argument("--force", action="store_true", help="Ignore failure cooldown and paused state")
     p_triage.add_argument("--dry-run", action="store_true", help="Run without saving DB changes or triggering wake")
     p_triage.add_argument("--no-wake", action="store_true", help="Skip activation wake checks")
     p_triage.add_argument("--skip-if-unconfigured", action="store_true", help="Exit 0 silently when API key is not yet set (for cron)")
@@ -271,23 +281,22 @@ def build_parser() -> argparse.ArgumentParser:
     # triage-config
     p_tcfg = sub.add_parser("triage-config", parents=[common], help="Inspect or dynamically tune junior triage parameters")
     p_tcfg.add_argument("--config", default=str(DEFAULT_TRIAGE_CONFIG_PATH), help="Path to workspace/TRIAGE_CONFIG.json")
-    p_tcfg.add_argument("--set-fetch-interval", type=int, metavar="MIN", help="Minutes between RSS fetches for all sources")
+    p_tcfg.add_argument("--set-fetch-interval", type=int, metavar="MIN", help="Minutes between collection and screening cycles")
     p_tcfg.add_argument("--set-analysis-hours", type=float, metavar="H", help="Periodic analysis wake, 0 uses candidate events")
     p_tcfg.add_argument("--set-keep-days", type=int, metavar="DAYS", help="News retention, 0 disables automatic pruning")
-    p_tcfg.add_argument("--set-triage-interval", type=float, metavar="MIN", help="Minimum minutes between automatic triage runs")
     p_tcfg.add_argument("--set-wake-threshold", type=int, metavar="N", help="Pending kept items required to wake senior agent")
     p_tcfg.add_argument("--set-max-hours", type=float, metavar="H", help="Max hours before timeout wake")
     p_tcfg.add_argument("--set-cooldown", type=float, metavar="MIN", help="Regular wake cooldown in minutes")
     p_tcfg.add_argument("--set-urgent-dedup", type=float, metavar="H", help="Urgent event deduplication window in hours")
     p_tcfg.add_argument("--set-batch-size", type=int, metavar="N", help="Groups per LLM batch")
-    p_tcfg.add_argument("--set-lookback-hours", type=float, metavar="H", help="Untriaged lookback window in hours")
-    p_tcfg.add_argument("--pause", action="store_true", help="Pause automatic triage runs")
-    p_tcfg.add_argument("--resume", action="store_true", help="Resume automatic triage runs")
+    p_tcfg.add_argument("--pause", action="store_true", help="Pause automatic RSS collection, screening and news analysis")
+    p_tcfg.add_argument("--resume", action="store_true", help="Resume automatic RSS collection, screening and news analysis")
     p_tcfg.add_argument("--disable-wake", action="store_true", help="Disable automatic senior agent wakes")
     p_tcfg.add_argument("--enable-wake", action="store_true", help="Enable automatic senior agent wakes")
 
     # triage-list
     p_tlist = sub.add_parser("triage-list", parents=[common], help="List triaged candidate stories for the senior agent")
+    p_tlist.add_argument("--brief", action="store_true", help="One line per story: id, priority, title")
     p_tlist.add_argument("--all", action="store_true", help="Include already-consumed candidates")
     p_tlist.add_argument("--dropped", action="store_true", help="Inspect dropped items instead of kept candidates")
     p_tlist.add_argument("--hours", type=float, help="Only show items triaged within last N hours")
@@ -330,7 +339,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Inspect or update the senior agent's daily brief (Beijing date)",
     )
     p_brief.add_argument("--date", help="Beijing date YYYY-MM-DD (default: today)")
-    p_brief.add_argument("--set", dest="set_content", help="Set brief text directly")
+    p_brief.add_argument("--set", dest="set_content", help="Append a new daily entry (identical entries ignored)")
     p_brief.add_argument(
         "--file",
         "-f",
@@ -453,6 +462,31 @@ def run_cli(argv: list[str] | None = None) -> int:
     cmd = args.command
 
     try:
+        if cmd == "triage-prompt":
+            from .triage import DEFAULT_TRIAGE_PROMPT
+            path = Path(DEFAULT_TRIAGE_PROMPT_PATH)
+            backup = path.with_suffix(".previous.md")
+            current = path.read_text("utf-8-sig") if path.exists() else DEFAULT_TRIAGE_PROMPT
+            value = args.text
+            if args.restore:
+                if not backup.exists():
+                    parser.error("还没有可以恢复的初筛指引")
+                value = backup.read_text("utf-8-sig")
+            elif args.reset:
+                value = DEFAULT_TRIAGE_PROMPT
+            elif args.file:
+                value = sys.stdin.read() if args.file == "-" else Path(args.file).read_text("utf-8-sig")
+            if value is not None and value.strip() != current.strip():
+                if not value.strip():
+                    parser.error("指引为空，可用 --reset 恢复默认指引")
+                atomic(backup, current)
+                atomic(path, value)
+                current = value
+            if as_json:
+                _print_json({"prompt": current.strip(), "can_restore": backup.exists()})
+            else:
+                print(current.strip())
+            return 0
         if cmd == "interests":
             path = Path(DEFAULT_ME_PATH)
             if args.set is not None or args.clear:
@@ -604,6 +638,31 @@ def run_cli(argv: list[str] | None = None) -> int:
                             if args.brief
                             else _format_group_line(g, f"(score={g.get('relevance', 0):.2f})")
                         )
+                return 0
+
+            if cmd == "batch-read":
+                items = []
+                for gid in dict.fromkeys(args.ids):
+                    story = db.get_story(gid)
+                    if not story:
+                        items.append({"group_id": gid, "error": "not found"})
+                    elif args.full:
+                        items.append(story)
+                    else:
+                        item = _to_brief_group(story)
+                        sources = story.get("sources", [])
+                        snippet = next((x["summary"] for x in sources if x.get("summary")), "")
+                        snippet = snippet or next((x["content"] for x in sources if x.get("content")), "")
+                        item["summary"] = " ".join(snippet.split())[:280]
+                        items.append(item)
+                if as_json or args.full:
+                    print(json.dumps({"items":items}, ensure_ascii=False, separators=(",",":")))
+                else:
+                    for item in items:
+                        if "error" in item:
+                            print(f"#{item['group_id']} not found")
+                        else:
+                            print(_format_brief_line(item), item["summary"])
                 return 0
 
             if cmd == "read":
@@ -821,7 +880,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if args.batch_size is not None:
                     cfg.batch_size = max(1, int(args.batch_size))
                 if args.max_groups is not None:
-                    cfg.max_groups = max(1, int(args.max_groups))
+                    cfg.max_groups = max(0, int(args.max_groups))
                 if args.lookback_hours is not None:
                     cfg.lookback_hours = max(0.0, float(args.lookback_hours))
                 if not cfg.api_key and args.skip_if_unconfigured:
@@ -860,8 +919,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     )
                     print(
                         f"  用量: total={res['total_tokens']} (in={res['prompt_tokens']}, "
-                        f"cached={res['cached_tokens']}, out={res['completion_tokens']}) "
-                        + (f"估算费用=¥{res['estimated_cost_cny']:.5f}" if res["estimated_cost_cny"] else "费用未估算")
+                        f"cached={res['cached_tokens']}, out={res['completion_tokens']})"
                     )
                     if res["summary"]:
                         print(f"  简报: {res['summary']}")
@@ -879,8 +937,6 @@ def run_cli(argv: list[str] | None = None) -> int:
                                    ("keep_days", args.set_keep_days)):
                     if value is not None:
                         updates[key] = value
-                if args.set_triage_interval is not None:
-                    updates["triage_interval_minutes"] = max(1.0, float(args.set_triage_interval))
                 if args.set_wake_threshold is not None:
                     updates["wake_threshold"] = max(1, int(args.set_wake_threshold))
                 if args.set_max_hours is not None:
@@ -891,8 +947,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     updates["urgent_dedup_hours"] = max(0.5, float(args.set_urgent_dedup))
                 if args.set_batch_size is not None:
                     updates["batch_size"] = max(1, int(args.set_batch_size))
-                if args.set_lookback_hours is not None:
-                    updates["lookback_hours"] = max(0.0, float(args.set_lookback_hours))
+
                 if args.pause:
                     updates["enabled"] = False
                 elif args.resume:
@@ -915,14 +970,14 @@ def run_cli(argv: list[str] | None = None) -> int:
                     eff = out["effective"]
                     state = "运行中" if eff["enabled"] else "已暂停"
                     wstate = "开启" if eff["wake_enabled"] else "关闭"
-                    print(f"拉取间隔={cfg.fetch_interval_minutes} | 深入分析={cfg.analysis_interval_hours or '按候选触发'} | 保留天数={cfg.keep_days or '不清理'}")
+                    print(f"采集与初筛间隔（分钟）={cfg.fetch_interval_minutes} | 深入分析={cfg.analysis_interval_hours or '按候选触发'} | 保留天数={cfg.keep_days or '不清理'}")
                     print(f"初筛工具配置 ({out['config_path']}) [{state} | 自动唤醒:{wstate}]:")
                     print(
-                        f"  模型={eff['model']} | 初筛间隔={eff['triage_interval_minutes']}m | "
-                        f"批大小={eff['batch_size']} | 回看={eff['lookback_hours']}h"
+                        f"  模型={eff['model']} | "
+                        f"每批={eff['batch_size']} | 自动处理北京时间当天入库事件组"
                     )
                     print(
-                        f"  激活阈值: 候选>={eff['wake_threshold']}条 或 满{eff['max_interval_hours']}h | "
+                        f"  激活阈值: 新增候选>={eff['wake_threshold']}条 或 满{eff['max_interval_hours']}h | "
                         f"常规冷却={eff['cooldown_minutes']}m | 紧急去重={eff['urgent_dedup_hours']}h"
                     )
                 return 0
@@ -946,6 +1001,9 @@ def run_cli(argv: list[str] | None = None) -> int:
                     limit=args.limit,
                     offset=args.offset,
                 )
+                if args.brief:
+                    data["items"] = [{"group_id": it["group_id"], "priority": it["priority"],
+                                      "title": it.get("title_zh") or it["title"]} for it in data["items"]]
                 if args.consume and data["items"] and not args.dropped:
                     gids = [int(x["group_id"]) for x in data["items"]]
                     data["consumed"] = db.consume_triaged_candidates(gids)
@@ -955,6 +1013,9 @@ def run_cli(argv: list[str] | None = None) -> int:
                     label = "已丢弃样本" if args.dropped else ("候选池(全部)" if args.all else "待看精选候选")
                     print(f"{label} ({len(data['items'])}/{data['total']} 条):")
                     for it in data["items"]:
+                        if args.brief:
+                            print(f"#{it['group_id']} {it['priority']} {it['title']}")
+                            continue
                         urg = "[URGENT] " if it["urgent"] else ""
                         bkt = f"[{it['bucket']}/{it['priority']}]" if it["bucket"] else f"[{it['decision']}]"
                         topic = f" (雷达:{it['matched_topic']})" if it["matched_topic"] else ""
@@ -972,7 +1033,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     _print_json(data)
                 else:
                     t = data["tokens"]
-                    print(f"Rovin 初筛统计 (近 {data['window_days']} 天):")
+                    print(f"Rovin 初筛统计 (近 {data['window_days']} 天) | 全库待初筛 {data['untriaged_groups']} 组")
                     print(
                         f"  运行={data['runs']} 次 (成功批={data['batches_ok']}, 失败批={data['batches_failed']}) | "
                         f"触发唤醒={data['wakes_triggered']} 次"
@@ -982,8 +1043,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                         f"({data['keep_rate'] * 100:.1f}%) | 丢弃={data['dropped_groups']} | 紧急={data['urgent_groups']}"
                     )
                     print(
-                        f"  Token: total={t['total']} (prompt={t['prompt']}, cached={t['cached']}, completion={t['completion']}) | "
-                        + (f"估算总费用=¥{data['estimated_cost_cny']:.4f}" if data["estimated_cost_cny"] else "费用未估算")
+                        f"  Token: total={t['total']} (prompt={t['prompt']}, cached={t['cached']}, completion={t['completion']})"
                     )
                     print(
                         f"  当前待看候选={data['pending_candidates']} (紧急={data['pending_urgent']}) | "

@@ -233,6 +233,7 @@ export function Hosts({
     [remove, confirm] = useState("");
   const [invite, setInvite] = useState<{
     active: boolean;
+    enabled?: boolean;
     url?: string;
     image?: string;
   }>({ active: false });
@@ -282,14 +283,18 @@ export function Hosts({
       wait(false);
     }
   }
+
+  const current = state.list.find((h) => h.id === state.current);
+  const others = state.list.filter((h) => h.id !== state.current);
   return (
-    <div className="host-manager">
+    <div className="host-manager" key={screen}>
       <h3>
         {screen !== "list" && (
           <button
             disabled={busy}
             title={t("hosts.backToList")}
             onClick={() => {
+              copy(false);
               view("list");
               fail("");
               secret("");
@@ -306,107 +311,97 @@ export function Hosts({
             share: t("hosts.titleShare"),
           }[screen]
         }
+        {screen === "list" && (
+          <button className="new-host" onClick={() => view("add")}>
+            <Plus />
+            {t("hosts.addHost")}
+          </button>
+        )}
       </h3>
       {screen === "list" && (
         <>
-          <small>{t("hosts.myHosts")}</small>
-          {state.list.map((h) => (
+          {current && (
+            <div className="current-computer">
+              <div className="computer">
+                <span className="device-symbol">
+                  {current.id === "local" ? <Monitor /> : <Server />}
+                </span>
+                <div className="grow">
+                  <small>{t("hosts.current")}</small>
+                  <b>
+                    {current.id === "local"
+                      ? t("common.localHost")
+                      : current.name}
+                  </b>
+                  <small>{current.url.replace(/^http:\/\//, "")}</small>
+                </div>
+                <span className={online ? "ok-label" : "offline-label"}>
+                  {online ? t("hosts.connected") : t("hosts.currentOffline")}
+                </span>
+              </div>
+              {state.current === "local" && (
+                <button className="other-host" onClick={() => view("share")}>
+                  <QrCode />
+                  {t("hosts.connectOthers")}
+                </button>
+              )}
+            </div>
+          )}
+          {others.length > 0 && (
+            <div className="host-tools">
+              <small>{t("hosts.myHosts")}</small>
+            </div>
+          )}
+          {others.map((h) => (
             <div key={h.id} className="computer">
               {h.id === "local" ? <Monitor /> : <Server />}
               <div className="grow">
                 <b>{h.id === "local" ? t("common.localHost") : h.name}</b>
                 <small>{h.url.replace(/^http:\/\//, "")}</small>
               </div>
-              {state.current === h.id ? (
-                <small className={online ? "ok-label" : ""}>
-                  {online ? t("hosts.connected") : t("hosts.currentOffline")}
-                </small>
-              ) : (
-                <>
-                  <button
-                    disabled={busy}
-                    onClick={() => run("switch", { id: h.id })}
-                  >
-                    {t("hosts.switch")}
-                  </button>
-                  {h.id !== "local" && (
-                    <button
-                      disabled={busy}
-                      title={t("hosts.remove")}
-                      onClick={() =>
-                        remove === h.id
-                          ? run("remove", { id: h.id })
-                          : confirm(h.id)
-                      }
-                    >
-                      {remove === h.id ? (
-                        t("hosts.confirmRemove")
-                      ) : (
-                        <Trash2 />
-                      )}
-                    </button>
-                  )}
-                </>
+              <button
+                disabled={busy}
+                onClick={() => run("switch", { id: h.id })}
+              >
+                {t("hosts.switch")}
+              </button>
+              {h.id !== "local" && (
+                <button
+                  disabled={busy}
+                  title={t("hosts.remove")}
+                  onClick={() =>
+                    remove === h.id
+                      ? run("remove", { id: h.id })
+                      : confirm(h.id)
+                  }
+                >
+                  {remove === h.id ? t("hosts.confirmRemove") : <Trash2 />}
+                </button>
               )}
             </div>
           ))}
-
-          <button className="new-host" onClick={() => view("add")}>
-            <Plus />
-            {t("hosts.addHost")}
-          </button>
-          {state.current === "local" && (
-            <button className="other-host" onClick={() => view("share")}>
-              <QrCode />
-              {t("hosts.connectOthers")}
-            </button>
-          )}
         </>
       )}
       {screen === "share" && (
         <>
-          <div className="direct-line">
-            <strong>{t("hosts.directTitle")}</strong>
-            <span className="grow" />
-            <button
-              onClick={() =>
-                manage(direct.address || direct.enabled ? "stop" : "enable")
-              }
-            >
-              {direct.address || direct.enabled
-                ? t("hosts.disableDirect")
-                : t("hosts.enableDirect")}
-            </button>
-          </div>
-          <p>{t("hosts.directDesc")}</p>
-          {direct.address && (
-            <button
-              title={t("hosts.copyDirectTip")}
-              className="ok-label"
-              onClick={async () => {
-                await navigator.clipboard.writeText(direct.address);
-                copy(true);
-              }}
-            >
-              {direct.address} ·{" "}
-              {copied ? t("common.copied") : t("hosts.copyAddress")}
-            </button>
-          )}
-          {direct.enabled && !direct.address && (
-            <p>{t("hosts.directNotStarted")}</p>
-          )}
           {state.current === "local" && (
             <section className="pairDevice">
               <div className="actions">
                 <b>{t("hosts.mobileQrTitle")}</b>
                 <span className="grow" />
-                {invite.active && (
+                {(invite.active || invite.enabled) && (
                   <button disabled={busy} onClick={() => connect("stop")}>
                     {t("hosts.stopSharing")}
                   </button>
                 )}
               </div>
-              <small>{t("hosts.mobileQrDesc")}</small>
+              <small>
+                {t(
+                  invite.enabled && !invite.active
+                    ? "hosts.reconnecting"
+                    : "hosts.mobileQrDesc",
+                )}
+              </small>
               {invite.image && (
                 <>
                   <img src={invite.image} />
@@ -415,7 +410,7 @@ export function Hosts({
               )}
               <div className="actions">
                 <button
-                  className="primary"
+                  className={invite.active ? "secondary-outline" : "primary"}
                   disabled={busy}
                   onClick={() => connect("invite")}
                 >
@@ -436,6 +431,44 @@ export function Hosts({
               </div>
             </section>
           )}
+
+          <details
+            className="hostHelp"
+            open={direct.enabled || !!direct.address}
+          >
+            <summary>
+              {t("hosts.directTitle")}
+              <ChevronDown className="fold-arrow" />
+            </summary>
+            <div className="direct-line">
+              <p className="grow">{t("hosts.directDesc")}</p>
+              <button
+                onClick={() =>
+                  manage(direct.address || direct.enabled ? "stop" : "enable")
+                }
+              >
+                {direct.address || direct.enabled
+                  ? t("hosts.disableDirect")
+                  : t("hosts.enableDirect")}
+              </button>
+            </div>
+            {direct.address && (
+              <button
+                title={t("hosts.copyDirectTip")}
+                className="ok-label"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(direct.address);
+                  copy(true);
+                }}
+              >
+                {direct.address} ·{" "}
+                {copied ? t("common.copied") : t("hosts.copyAddress")}
+              </button>
+            )}
+            {direct.enabled && !direct.address && (
+              <p>{t("hosts.directNotStarted")}</p>
+            )}
+          </details>
         </>
       )}
       {screen === "add" && (

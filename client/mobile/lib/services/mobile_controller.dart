@@ -20,6 +20,32 @@ class MobileController extends ChangeNotifier {
   }
 
   final MobileApiClient _api;
+  http.Client get transport => _api.transport;
+
+  @override
+  void dispose() {
+    _connectionEpoch++;
+    _api.close();
+    super.dispose();
+  }
+
+  DateTime? _homeSync, _newsSync;
+  bool _fresh(DateTime? time) {
+    if (time == null) return false;
+    final age = _clock().difference(time);
+    return !age.isNegative && age < const Duration(minutes: 1);
+  }
+
+  Future<void> ensureHomeLoaded() async {
+    if (!isConfigured || loadingHome) return;
+    if (_homePayload != null &&
+        _fresh(_homeSync) &&
+        !(followsToday && isArchive)) {
+      return;
+    }
+    await refreshHome();
+  }
+
   final MobileStore _store;
   final DateTime Function() _clock;
 
@@ -29,6 +55,23 @@ class MobileController extends ChangeNotifier {
   bool _bootstrapped = false;
 
   MobilePayload? _homePayload;
+  String? _edition;
+  String get editionDate => _edition ?? homePayload?.date ?? todayYmd;
+  bool get isArchive => editionDate != todayYmd;
+  bool get followsToday => _edition == null;
+
+  Future<void> selectEdition(String day) async {
+    if (_switching ||
+        !isConfigured ||
+        parseYmd(day) == null ||
+        day.compareTo(todayYmd) > 0) {
+      return;
+    }
+    _edition = day == todayYmd ? null : day;
+    if (day != _homePayload?.date) _homePayload = null;
+    await refreshHome();
+  }
+
   late String _statsDate;
   final Map<String, MobileStats> _statsByDate = {};
   final Map<String, String> _statsGeneratedAtByDate = {};
@@ -55,6 +98,7 @@ class MobileController extends ChangeNotifier {
   List<MobileNewsSourceOption> _newsSources = const [];
   int _newsTotal = 0;
   bool _newsHasMore = false;
+  int _nextNewsOffset = 0;
   bool _newsLoaded = false;
   bool _loadingNews = false;
   bool _loadingMoreNews = false;
@@ -161,6 +205,12 @@ class MobileController extends ChangeNotifier {
           _statsGeneratedAtByDate[cached.date] = cached.generatedAt;
         }
       }
+      if (isConfigured) {
+        final page = await _store.loadNews(_config.baseUrl);
+        if (page != null && epoch == _connectionEpoch && _newsRequestSeq == 0) {
+          _applyNews(page);
+        }
+      }
       final cachedTodayStats = await _store.loadCachedStats(_statsDate);
       if (cachedTodayStats != null &&
           !_statsByDate.containsKey(_statsDate) &&
@@ -192,8 +242,17 @@ class MobileController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final payload = await _api.fetchMobile(baseUrl: url, token: tok);
+      final requestedDay = _edition;
+      final payload = await _api.fetchMobile(
+        baseUrl: url,
+        token: tok,
+        date: requestedDay,
+      );
+      if (requestedDay != null && payload.date != requestedDay) {
+        throw StateError('Invalid edition date');
+      }
       if (epoch != _connectionEpoch || seq != _homeRequestSeq) return;
+      _homeSync = _clock();
       _homePayload = payload;
       if (payload.date.isNotEmpty) {
         _statsByDate[payload.date] = payload.stats;
@@ -207,7 +266,7 @@ class MobileController extends ChangeNotifier {
         await _store.saveCollections(_collections);
         if (epoch != _connectionEpoch || seq != _homeRequestSeq) return;
       }
-      await _store.saveLastPayload(payload);
+      if (requestedDay == null) await _store.saveLastPayload(payload);
     } catch (e) {
       if (epoch != _connectionEpoch || seq != _homeRequestSeq) return;
       _homeError = e.toString();
@@ -268,28 +327,8 @@ class MobileController extends ChangeNotifier {
       await _store.saveCachedStats(keyDate, payload.stats);
       if (epoch != _connectionEpoch || seq != _statsRequestSeq) return;
 
-      if (isToday || _homePayload == null) {
-        _homePayload = payload;
-        await _store.saveLastPayload(payload);
-        if (epoch != _connectionEpoch || seq != _statsRequestSeq) return;
-      } else {
-        // Keep today's brief intact while syncing latest 30-day stories & opportunities.
-        _homePayload = MobilePayload(
-          date: _homePayload!.date,
-          generatedAt: _homePayload!.generatedAt,
-          brief: _homePayload!.brief,
-          stories: payload.stories,
-          opportunities: payload.opportunities,
-          stats: _homePayload!.stats,
-        );
-      }
-      final refreshedCollections = _collections.refreshSnapshots(
-        payload.stories,
-      );
-      if (refreshedCollections != _collections) {
-        _collections = refreshedCollections;
-        await _store.saveCollections(_collections);
-      }
+      // Stats and reading have independent dates. Never replace the reading
+      // edition (or the offline homepage) with the report being inspected.
     } catch (e) {
       if (epoch != _connectionEpoch || seq != _statsRequestSeq) return;
       _statsError = e.toString();
@@ -353,7 +392,7 @@ class MobileController extends ChangeNotifier {
           _loadingMoreNews) {
         _resetNewsState();
       }
-      if (urlChanged) {
+      if (urlChanged || cleanToken != _token) {
         _homePayload = null;
         _statsByDate.clear();
         _statsGeneratedAtByDate.clear();
@@ -379,6 +418,8 @@ class MobileController extends ChangeNotifier {
       await _store.saveConfig(_config);
 
       // 4. Populate fresh state and cache from the verified payload.
+      _edition = null;
+      _homeSync = _clock();
       _homePayload = payload;
       if (payload.date.isNotEmpty) {
         _statsByDate[payload.date] = payload.stats;
@@ -428,6 +469,7 @@ class MobileController extends ChangeNotifier {
     _statsError = null;
     _resetNewsState();
     _homePayload = null;
+    _edition = null;
     _statsByDate.clear();
     _statsGeneratedAtByDate.clear();
     _collections = const StoryCollectionState();
@@ -448,6 +490,7 @@ class MobileController extends ChangeNotifier {
     _newsSources = const [];
     _newsTotal = 0;
     _newsHasMore = false;
+    _newsSync = null;
     _newsLoaded = false;
     _loadingNews = false;
     _loadingMoreNews = false;
@@ -457,7 +500,14 @@ class MobileController extends ChangeNotifier {
 
   /// Lazily loads the first page of `/v1/news` only when the user visits the News tab.
   Future<void> ensureNewsLoaded() async {
-    if (!isConfigured || _newsLoaded || _loadingNews) return;
+    if (!isConfigured || _loadingNews || _loadingMoreNews) return;
+    if (_newsLoaded &&
+        (_fresh(_newsSync) ||
+            hasNewsFilter ||
+            _newsScope != NewsScope.keep ||
+            _newsItems.length > newsPageSize)) {
+      return;
+    }
     await refreshNews();
   }
 
@@ -529,6 +579,17 @@ class MobileController extends ChangeNotifier {
     await refreshNews();
   }
 
+  void _applyNews(MobileNewsPage page) {
+    _newsItems = page.items;
+    _nextNewsOffset = page.offset + page.items.length;
+    if (page.sources.isNotEmpty || _newsSources.isEmpty) {
+      _newsSources = page.sources;
+    }
+    _newsTotal = page.total;
+    _newsHasMore = page.hasMore;
+    _newsLoaded = true;
+  }
+
   Future<void> refreshNews() async {
     if (!isConfigured) {
       _newsError = null;
@@ -568,13 +629,12 @@ class MobileController extends ChangeNotifier {
         offset: 0,
       );
       if (epoch != _connectionEpoch || seq != _newsRequestSeq) return;
-      _newsItems = page.items;
-      if (page.sources.isNotEmpty || _newsSources.isEmpty) {
-        _newsSources = page.sources;
+      _applyNews(page);
+      if (scope == NewsScope.keep && !hasNewsFilter) {
+        // A local write failure must not turn a successful refresh into a network error.
+        _store.saveNews(url, page).ignore();
       }
-      _newsTotal = page.total;
-      _newsHasMore = page.hasMore;
-      _newsLoaded = true;
+      _newsSync = _clock();
     } catch (e) {
       if (epoch != _connectionEpoch || seq != _newsRequestSeq) return;
       _newsError = e.toString();
@@ -594,7 +654,7 @@ class MobileController extends ChangeNotifier {
     final seq = _newsRequestSeq;
     final url = _config.baseUrl;
     final tok = _token;
-    final offset = _newsItems.length;
+    final offset = _nextNewsOffset;
 
     _loadingMoreNews = true;
     _newsError = null;
@@ -620,7 +680,10 @@ class MobileController extends ChangeNotifier {
       }
       _newsItems = merged;
       _newsTotal = page.total;
-      _newsHasMore = page.hasMore;
+      // Results may shift while fresh stories arrive. Count raw rows, not unique IDs.
+      _nextNewsOffset = offset + page.items.length;
+      _newsHasMore =
+          page.hasMore && page.items.isNotEmpty && _nextNewsOffset < page.total;
     } catch (e) {
       if (epoch != _connectionEpoch || seq != _newsRequestSeq) return;
       _newsError = e.toString();
@@ -655,11 +718,21 @@ class MobileController extends ChangeNotifier {
       throw const MobileApiException('尚未配置情报服务');
     }
     final epoch = _connectionEpoch;
-    final detail = await _api.fetchNewsBody(
-      baseUrl: _config.baseUrl,
-      token: _token,
-      groupId: groupId,
-    );
+    final MobileNewsDetail detail;
+    try {
+      detail = await _api.fetchNewsBody(
+        baseUrl: _config.baseUrl,
+        token: _token,
+        groupId: groupId,
+      );
+    } on MobileApiException {
+      // The host may still finish after the client stops waiting.
+      if (epoch == _connectionEpoch &&
+          _newsDetailCache[groupId]?.content.trim().isEmpty == true) {
+        _newsDetailCache.remove(groupId);
+      }
+      rethrow;
+    }
     if (epoch == _connectionEpoch) {
       _newsDetailCache[groupId] = detail;
     }
@@ -700,6 +773,31 @@ class MobileController extends ChangeNotifier {
     await _store.saveCollections(_collections);
   }
 
+  final _catalogs = <String, (DateTime, Future<Map<String, dynamic>>)>{};
+
+  Future<Map<String, dynamic>> modelCatalog(
+    String action,
+    Map<String, dynamic> args, {
+    bool refresh = false,
+  }) async {
+    if ((args['key'] ?? '').isNotEmpty) return callHost(action, args);
+    final id = jsonEncode([_connectionEpoch, action, args]);
+    final hit = _catalogs[id];
+    if (!refresh &&
+        hit != null &&
+        _clock().difference(hit.$1) < const Duration(minutes: 5)) {
+      return hit.$2;
+    }
+    final pending = callHost(action, args);
+    _catalogs[id] = (_clock(), pending);
+    try {
+      return await pending;
+    } catch (_) {
+      if (_catalogs[id]?.$2 == pending) _catalogs.remove(id);
+      rethrow;
+    }
+  }
+
   Future<Map<String, dynamic>> callHost(
     String action, [
     Map<String, dynamic> data = const {},
@@ -708,7 +806,7 @@ class MobileController extends ChangeNotifier {
     final base = config.baseUrl
         .replaceFirst(RegExp(r'/+$'), '')
         .replaceFirst(RegExp(r'/v1/(mobile|news)$'), '');
-    final client = http.Client();
+    final client = transport;
     try {
       final req = http.Request('POST', Uri.parse('$base/v1/control/$action'))
         ..followRedirects = false
@@ -725,13 +823,12 @@ class MobileController extends ChangeNotifier {
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       if (result['error'] != null) throw result['error'].toString();
       if (response.statusCode != 200) throw '请求失败';
+      if (action == 'save') _catalogs.clear();
       return result;
     } on String {
       rethrow;
     } catch (_) {
       throw '连接失败，请检查主机地址和服务状态';
-    } finally {
-      client.close();
     }
   }
 }

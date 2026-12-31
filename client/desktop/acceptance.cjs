@@ -53,6 +53,10 @@ assert(path.basename(dir).startsWith("run-"));
 app.setPath("appData", dir);
 app.setPath("userData", path.join(dir, "YourRadar"));
 app.setPath("sessionData", app.getPath("userData"));
+// Optionally verify the same UI against a real host catalog captured by the test runner.
+const catalog = process.env.ROVIN_TEST_CATALOG
+  ? JSON.parse(fs.readFileSync(process.env.ROVIN_TEST_CATALOG, "utf8"))
+  : { models: ["future-test-model", "another-future-id"] };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let outage = "",
   remoteDown = true;
@@ -91,13 +95,18 @@ async function serve(remote) {
     }
     const result =
       {
-        mobile: {
+        mobile: url.searchParams.get("date") === "2026-12-28" ? {
+          date: "2026-12-28",
+          stories: [{id: 77, title:"昨日的河岸报告", summary:"旧城区的变化"}],
+          opportunities: [{id:"yesterday", title:"昨日的候船厅机会", thesis:"改善等船体验"}],
+          brief: "昨日简报内容",
+        } : {
           stories: items.slice(0, 1),
           brief: "江面起雾时，渡轮会临时停航。",
           opportunities: [],
           date: "2026-12-29",
         },
-        news: { items: matches, total: matches.length, sources: [] },
+        news: { items: url.searchParams.get("date") === "2026-12-28" ? [] : matches, total: matches.length, sources: [] },
         "control/config": {
           engine: "api",
           agent: "",
@@ -106,7 +115,8 @@ async function serve(remote) {
           hasKey: false,
           managed: false,
         },
-        "control/agents": { installed: [] },
+        "control/agents": { installed: {codex:true, opencode:true} },
+        "control/native": catalog,
         "control/threads": { threads, main: "main" },
         "control/history": {
           turns: [
@@ -135,6 +145,9 @@ async function serve(remote) {
 async function run(win) {
   const wc = win.webContents;
   wc.setBackgroundThrottling(false);
+  // Keep native popovers active in a headless or locked Windows session.
+  wc.debugger.attach("1.3");
+  await wc.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
   const js = (code) => wc.executeJavaScript(code);
   const report = [];
   async function shot(name) {
@@ -193,6 +206,19 @@ async function run(win) {
   try {
     await has("夜航渡轮");
     await shot("01-home");
+    await click(".edition-picker > button:first-child");
+    await has("昨日的河岸报告");
+    await has("昨日的候船厅机会");
+    assert.equal(await js("document.body.innerText.includes('夜航渡轮')"), false);
+    await shot("01b-yesterday");
+    await click(".section-links button", "潜在机会");
+    await has("昨日的候船厅机会");
+    win.focus();
+    wc.focus();
+    await click(".edition-picker .trigger");
+    await shot("01c-calendar");
+    await click(".calendar button", "今天");
+    await has("还没有新机会");
     await click(".section-links button", "初筛新闻");
     await wait("document.querySelectorAll('.wire .result').length===6");
     await shot("02-wire");
@@ -227,10 +253,33 @@ async function run(win) {
     await shot("07-chat");
     await click('[title="设置"]');
     await shot("08-settings");
-    await click(".settingNav button", "API");
-    await shot("09-api");
+    await click(".settingNav button", "阅读外观");
+    await click('[data-swatch="sand"]');
+    await shot("08a-sand");
+    assert.equal(await js("document.querySelector('.app').classList.contains('sand')"), true);
+    await click('[data-swatch="night"]');
+    await shot("08b-night");
+    await click('[data-swatch="paper"]');
+    await click(".settingNav button", "模型");
+    assert.equal(await js("document.querySelector('.settingNav').innerText.includes('API')"), false);
+    await click(".roleCard");
+    await click(".engine-tabs button:last-child");
+    await click(".engine-list button","Codex");
+    await click(".model-trigger");
+    await has(catalog.models[0]);
+    await shot("09-native");
+    await click(".choices button",catalog.models[0]);
+    await key("Escape");
     await click(".settingNav button", "主机连接");
+    for (const name of ["new-host", "other-host"]) {
+      assert.equal(await js(`document.querySelectorAll('.host-manager .${name}').length`), 1);
+    }
+    await shot("09a-hosts");
+    await click("button","连接其他设备");
+    await shot("09b-share");
+    await click('[title="返回主机列表"]');
     await click("button", "添加主机");
+    await shot("09c-add");
     await click("summary", "高级连接");
     await click("summary", "手动连接");
     await sleep(450);

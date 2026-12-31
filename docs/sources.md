@@ -9,7 +9,7 @@ Rovin（YourRadar）提供三层低耦合来源接入方式，Core 始终只处�
 ## `radar import` 命令
 
 ```powershell
-python yourradar.py radar import `
+python rovin.py radar import `
   --name "来源显示名" `
   --source custom-my-feed `
   --file items.json `

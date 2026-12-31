@@ -6,6 +6,7 @@ import '../theme.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../services/mobile_controller.dart';
+import '../models/mobile_models.dart';
 import 'saved_stories_screen.dart';
 import 'stats_tab.dart';
 
@@ -70,6 +71,8 @@ class ReadingHeader extends StatelessWidget implements PreferredSizeWidget {
   const ReadingHeader(
     this.title, {
     super.key,
+    this.titleWidget,
+    this.compact = false,
     this.note = '',
     this.actions = const [],
     this.refresh,
@@ -77,25 +80,37 @@ class ReadingHeader extends StatelessWidget implements PreferredSizeWidget {
     this.brand = false,
     this.onBrand,
   });
+  final bool compact;
+  final Widget? titleWidget;
   final String title, note;
   final List<Widget> actions;
   final VoidCallback? refresh, onBrand;
   final bool loading, brand;
   @override
-  Size get preferredSize => Size.fromHeight(brand ? 72 : 62);
+  Size get preferredSize => Size.fromHeight(
+    brand
+        ? 64
+        : compact
+        ? 50
+        : 54,
+  );
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return SafeArea(
       bottom: false,
       child: Container(
-        height: brand ? 72 : 62,
+        height: brand
+            ? 64
+            : compact
+            ? 50
+            : 54,
         padding: const EdgeInsets.only(left: 20, right: 10),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
               color: brand ? p.ink : p.hairline,
-              width: brand ? 2 : 1,
+              width: brand ? 1.5 : 0.7,
             ),
           ),
         ),
@@ -107,7 +122,7 @@ class ReadingHeader extends StatelessWidget implements PreferredSizeWidget {
                   alignment: Alignment.centerLeft,
                   child: InkWell(
                     onTap: onBrand,
-                    child: const SizedBox(height: 50, child: Masthead()),
+                    child: const SizedBox(height: 46, child: Masthead()),
                   ),
                 ),
               )
@@ -116,23 +131,29 @@ class ReadingHeader extends StatelessWidget implements PreferredSizeWidget {
                 child: Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 23,
-                          color: p.ink,
-                          letterSpacing: -.5,
-                        ),
-                      ),
+                      child:
+                          titleWidget ??
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 19,
+                              color: p.ink,
+                              letterSpacing: -.3,
+                            ),
+                          ),
                     ),
                     if (note.isNotEmpty) ...[
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Text(
                         note,
-                        style: TextStyle(fontSize: 13, color: p.muted),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontFamily: 'monospace',
+                          color: p.muted,
+                        ),
                       ),
                     ],
                   ],
@@ -156,10 +177,12 @@ class QuietPage extends StatelessWidget {
     required this.action,
     this.icon,
     this.secondary,
+    this.refreshAction = false,
   });
   final String title, body, label;
   final VoidCallback action;
   final IconData? icon;
+  final bool refreshAction;
   final Widget? secondary;
   @override
   Widget build(BuildContext context) {
@@ -210,12 +233,41 @@ class QuietPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: action,
-                      label: Text(label),
-                      iconAlignment: IconAlignment.end,
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                    ),
+                    if (refreshAction)
+                      OutlinedButton.icon(
+                        onPressed: action,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.ink,
+                          side: BorderSide(color: p.hairline),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        label: Text(label),
+                      )
+                    else if (icon == Icons.cloud_off_outlined ||
+                        label == tr(context, '重试'))
+                      FilledButton.icon(
+                        onPressed: action,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(116, 40),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 10,
+                          ),
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        label: Text(label),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: action,
+                        label: Text(label),
+                        iconAlignment: IconAlignment.end,
+                        icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                      ),
                     if (secondary != null) ...[
                       const SizedBox(height: 6),
                       secondary!,
@@ -257,4 +309,92 @@ class _ReloadState extends State<_Reload> {
       child: const Icon(Icons.refresh_rounded, size: 21),
     ),
   );
+}
+
+/// Shared by Highlights and Opportunities. Activity keeps a separate date.
+class EditionBar extends StatelessWidget {
+  const EditionBar(this.controller, {super.key, this.highlights = false});
+  final bool highlights;
+  final MobileController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = l10n(context);
+    final today = parseYmd(controller.todayYmd)!;
+    final day = parseYmd(controller.editionDate) ?? today;
+    final delta = today.difference(day).inDays;
+    final date = formatYmd(day);
+    final label = delta == 0
+        ? loc.text('今天')
+        : delta == 1
+        ? loc.text('昨天')
+        : '';
+    final first = DateTime.utc(2025);
+    void step(int n) =>
+        controller.selectEdition(formatYmd(day.add(Duration(days: n))));
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (highlights && delta == 0) ...[
+          const SizedBox(width: 18),
+          Expanded(
+            child: Text(
+              loc.text('今日重点'),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppPalette.of(context).ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+        IconButton(
+          tooltip: loc.text('前一天'),
+          icon: const Icon(Icons.chevron_left, size: 21),
+          onPressed: day.isAfter(first) ? () => step(-1) : null,
+        ),
+        Flexible(
+          child: TextButton(
+            onPressed: () async {
+              final picked = await showCompactDatePicker(
+                context: context,
+                initialDate: day.isAfter(today) ? today : day,
+                firstDate: day.isBefore(first) ? day : first,
+                lastDate: today,
+                helpText: loc.text('选择阅读日期'),
+                cancelText: loc.text('取消'),
+                confirmText: loc.text('确定'),
+              );
+              if (context.mounted && picked != null) {
+                await controller.selectEdition(formatYmd(picked));
+              }
+            },
+            child: Text(
+              [
+                if (label.isNotEmpty && !(highlights && delta == 0)) label,
+                day.year == today.year ? loc.shortDate(date) : date,
+              ].join(' · '),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppPalette.of(context).ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: loc.text('后一天'),
+          icon: const Icon(Icons.chevron_right, size: 21),
+          onPressed: delta > 0 ? () => step(1) : null,
+        ),
+        if (delta != 0)
+          TextButton(
+            onPressed: () => controller.selectEdition(controller.todayYmd),
+            child: Text(loc.text('回今天')),
+          ),
+      ],
+    );
+  }
 }

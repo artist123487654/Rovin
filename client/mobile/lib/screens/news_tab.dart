@@ -1,5 +1,5 @@
-import 'reading_options.dart';
 import 'desk.dart';
+import 'reading_options.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -38,11 +38,16 @@ class _NewsTabState extends State<NewsTab> {
   final TextEditingController _searchCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   String _lastSyncedQuery = '';
+  String _lastFilterKey = '';
+
+  String _currentFilterKey(MobileController ctrl) =>
+      '${ctrl.newsScope.apiValue}|${ctrl.newsQuery}|${ctrl.newsDate}|${ctrl.newsSource}|${ctrl.newsPriority?.apiValue ?? ''}';
 
   @override
   void initState() {
     super.initState();
     _lastSyncedQuery = widget.controller.newsQuery;
+    _lastFilterKey = _currentFilterKey(widget.controller);
     _searchCtrl.text = _lastSyncedQuery;
     widget.controller.addListener(_onControllerChanged);
     _scrollCtrl.addListener(_onScroll);
@@ -58,40 +63,67 @@ class _NewsTabState extends State<NewsTab> {
   }
 
   void _onControllerChanged() {
-    final q = widget.controller.newsQuery;
+    final ctrl = widget.controller;
+    final q = ctrl.newsQuery;
     if (q != _lastSyncedQuery) {
       _lastSyncedQuery = q;
       if (_searchCtrl.text != q) {
         _searchCtrl.text = q;
       }
     }
+    final nextFilterKey = _currentFilterKey(ctrl);
+    if (nextFilterKey != _lastFilterKey) {
+      _lastFilterKey = nextFilterKey;
+      if (_scrollCtrl.hasClients && _scrollCtrl.offset > 0) {
+        _scrollCtrl.jumpTo(0);
+      }
+    }
   }
 
   void _onScroll() {
     if (!_scrollCtrl.hasClients) return;
+    final ctrl = widget.controller;
+    if (ctrl.loadingNews ||
+        ctrl.loadingMoreNews ||
+        !ctrl.newsHasMore ||
+        ctrl.newsError != null) {
+      return;
+    }
     final pos = _scrollCtrl.position;
-    if (pos.pixels >= pos.maxScrollExtent - 240) {
-      widget.controller.loadMoreNews();
+    if (pos.maxScrollExtent > 0 && pos.pixels >= pos.maxScrollExtent - 360) {
+      ctrl.loadMoreNews();
     }
   }
 
+  bool _searching = false;
+  NewsScope? _pendingScope;
+
   void _submitSearch() {
     FocusScope.of(context).unfocus();
-    widget.controller.setNewsFilter(q: _searchCtrl.text.trim());
+    widget.controller.setNewsFilter(
+      q: _searchCtrl.text.trim(),
+      scope: _pendingScope,
+    );
+    _pendingScope = null;
   }
 
   Future<void> _pickDate() async {
+    final loc = l10n(context);
     final ctrl = widget.controller;
     final today = parseYmd(ctrl.todayYmd) ?? DateTime.now();
     final initial = parseYmd(ctrl.newsDate) ?? today;
-    final picked = await showDatePicker(
+    final picked = await showCompactDatePicker(
       context: context,
       initialDate: initial.isAfter(today) ? today : initial,
       firstDate: DateTime(2025, 1, 1),
       lastDate: today,
+      helpText: loc.text('日期'),
+      cancelText: loc.text('取消'),
+      confirmText: loc.text('确定'),
     );
-    if (picked != null) {
-      await ctrl.setNewsFilter(date: formatYmd(picked));
+    if (mounted && picked != null) {
+      await ctrl.setNewsFilter(date: formatYmd(picked), scope: _pendingScope);
+      _pendingScope = null;
     }
   }
 
@@ -117,24 +149,38 @@ class _NewsTabState extends State<NewsTab> {
             ),
             child: SafeArea(
               child: FractionallySizedBox(
-                heightFactor: .78,
+                heightFactor: .72,
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                      child: TextField(
-                        decoration: InputDecoration(
-                          hintText: tr(ctx, '搜索来源'),
-                          prefixIcon: const Icon(Icons.search),
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                      child: SizedBox(
+                        height: 40,
+                        child: TextField(
+                          style: TextStyle(color: p.ink, fontSize: 14),
+                          decoration: InputDecoration(
+                            hintText: tr(ctx, '搜索来源'),
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                              color: p.muted,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          onChanged: (v) =>
+                              update(() => query = v.trim().toLowerCase()),
                         ),
-                        onChanged: (v) =>
-                            update(() => query = v.trim().toLowerCase()),
                       ),
                     ),
+                    const Divider(height: 0.7),
                     Expanded(
-                      child: ListView.builder(
+                      child: ListView.separated(
                         key: ValueKey(query),
                         itemCount: matches.length + 1,
+                        separatorBuilder: (_, _) => const Divider(height: 0.7),
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
                         itemBuilder: (ctx, i) {
@@ -142,7 +188,7 @@ class _NewsTabState extends State<NewsTab> {
                           final active = ctrl.newsSource == id;
                           return ListTile(
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 23,
+                              horizontal: 20,
                             ),
                             dense: true,
                             title: Text(
@@ -151,11 +197,18 @@ class _NewsTabState extends State<NewsTab> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: active ? p.accent : p.ink,
-                                fontSize: 15,
+                                fontSize: 14.5,
+                                fontWeight: active
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
                               ),
                             ),
                             trailing: active
-                                ? Icon(Icons.check_rounded, color: p.accent)
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: p.accent,
+                                  )
                                 : null,
                             onTap: () => Navigator.pop(ctx, id),
                           );
@@ -165,7 +218,10 @@ class _NewsTabState extends State<NewsTab> {
                     if (matches.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(20),
-                        child: Text(tr(ctx, '没有匹配的来源')),
+                        child: Text(
+                          tr(ctx, '没有匹配的来源'),
+                          style: TextStyle(color: p.muted, fontSize: 13),
+                        ),
                       ),
                   ],
                 ),
@@ -176,7 +232,8 @@ class _NewsTabState extends State<NewsTab> {
       ),
     );
     if (chosen != null) {
-      await ctrl.setNewsFilter(source: chosen);
+      await ctrl.setNewsFilter(source: chosen, scope: _pendingScope);
+      _pendingScope = null;
     }
   }
 
@@ -194,7 +251,7 @@ class _NewsTabState extends State<NewsTab> {
     final ctrl = widget.controller;
 
     return AnimatedBuilder(
-      animation: ctrl,
+      animation: Listenable.merge([ctrl, reading]),
       builder: (context, _) {
         if (!ctrl.isConfigured) {
           return Scaffold(
@@ -209,220 +266,231 @@ class _NewsTabState extends State<NewsTab> {
 
         return Scaffold(
           appBar: _buildAppBar(context, p, ctrl),
-          body: LayoutBuilder(
-            builder: (context, bounds) => Column(
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: (bounds.maxHeight * .72).clamp(0.0, 290.0),
-                  ),
-                  child: SingleChildScrollView(
-                    child: _buildSearchAndFilters(
-                      context,
-                      p,
-                      ctrl,
-                      hasActiveFilter,
-                    ),
-                  ),
-                ),
-                const Divider(height: 0.7),
-                if (ctrl.newsError != null && items.isNotEmpty)
-                  _buildErrorStrip(context, p, ctrl.newsError!, ctrl.refreshNews),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: p.accent,
-                    backgroundColor: p.surface,
-                    onRefresh: ctrl.refreshNews,
-                    child: _buildListBody(
-                      context,
-                      p,
-                      ctrl,
-                      items,
-                      hasActiveFilter,
-                    ),
+          body: Column(
+            children: [
+              if (ctrl.newsError != null && items.isNotEmpty)
+                _buildErrorStrip(context, p, ctrl.newsError!, ctrl.refreshNews),
+              Expanded(
+                child: RefreshIndicator(
+                  color: p.accent,
+                  backgroundColor: p.surface,
+                  onRefresh: ctrl.refreshNews,
+                  child: _buildListBody(
+                    context,
+                    p,
+                    ctrl,
+                    items,
+                    hasActiveFilter,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  bool filtersOpen = false;
   PreferredSizeWidget _buildAppBar(
     BuildContext context,
     AppPalette p,
     MobileController c,
-  ) => ReadingHeader(
-    tr(context, '初筛新闻'),
-    note: c.newsLoaded ? c.newsTotal.toString() : '',
-    refresh: c.isConfigured ? c.refreshNews : null,
-    loading: c.loadingNews,
-  );
-  Widget _buildSearchAndFilters(
-    BuildContext context,
-    AppPalette p,
-    MobileController ctrl,
-    bool hasActiveFilter,
   ) {
     final loc = l10n(context);
+    final title = loc.text('初筛新闻');
+    if (!c.isConfigured) return ReadingHeader(title);
     final active =
-        ctrl.newsPriority != null ||
-        ctrl.newsDate.isNotEmpty ||
-        ctrl.newsSource.isNotEmpty;
-    Widget chip(String label, bool selected, VoidCallback? tap) => TextButton(
-      style: TextButton.styleFrom(
-        backgroundColor: selected ? p.selectionFill : Colors.transparent,
-        foregroundColor: selected ? p.accent : p.secondary,
-        minimumSize: const Size(48, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      onPressed: tap,
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        c.newsPriority != null ||
+        c.newsDate.isNotEmpty ||
+        c.newsSource.isNotEmpty;
+    final label = c.newsScope == NewsScope.keep
+        ? title
+        : loc.newsScopeLabel(c.newsScope);
+    return ReadingHeader(
+      title,
+      compact: true,
+      titleWidget: _searching
+          ? TextField(
+              autofocus: true,
+              controller: _searchCtrl,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(fontSize: 15, color: p.ink),
+              onSubmitted: (_) => _submitSearch(),
+              decoration: InputDecoration(
+                hintText: _pendingScope == NewsScope.all
+                    ? loc.text('全库')
+                    : loc.text('搜索标题或关键词'),
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+            )
+          : PopupMenuButton<NewsScope>(
+              tooltip: label,
+              initialValue: c.newsScope,
+              onSelected: (sc) {
+                if (sc == NewsScope.all && !c.hasNewsFilter) {
+                  setState(() => _searching = true);
+                  _pendingScope = sc;
+                  return;
+                }
+                c.setNewsFilter(scope: sc);
+              },
+              itemBuilder: (_) => [
+                for (final sc in NewsScope.values)
+                  PopupMenuItem(value: sc, child: Text(loc.newsScopeLabel(sc))),
+              ],
+              child: SizedBox(
+                height: 44,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: p.ink,
+                          letterSpacing: -.3,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Icon(Icons.expand_more_rounded, color: p.muted, size: 19),
+                  ],
+                ),
+              ),
+            ),
+      note: !_searching && c.newsLoaded && c.newsTotal > 0
+          ? c.newsTotal.toString()
+          : '',
+      actions: [
+        IconButton(
+          tooltip: loc.text(_searching ? '清空搜索' : '搜索'),
+          icon: Icon(
+            _searching ? Icons.close_rounded : Icons.search_rounded,
+            size: 20,
+            color: p.secondary,
+          ),
+          onPressed: () {
+            if (_searching) {
+              _pendingScope = null;
+              _searchCtrl.clear();
+              if (c.newsQuery.isNotEmpty) {
+                c.setNewsFilter(
+                  q: '',
+                  scope: c.newsScope == NewsScope.all
+                      ? NewsScope.keep
+                      : c.newsScope,
+                );
+              }
+            }
+            setState(() => _searching = !_searching);
+          },
+        ),
+        IconButton(
+          tooltip: loc.text('筛选'),
+          icon: Icon(
+            active ? Icons.filter_alt_rounded : Icons.tune_rounded,
+            size: 20,
+            color: active ? p.emerald : p.secondary,
+          ),
+          onPressed: () => _openFilters(c, p),
+        ),
+      ],
+      refresh: _searching ? null : c.refreshNews,
+      loading: c.loadingNews,
+    );
+  }
+
+  Future<void> _openFilters(MobileController c, AppPalette p) async {
+    final loc = l10n(context);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        loc.text('筛选'),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: p.ink,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, 'reset'),
+                      child: Text(loc.text('重置')),
+                    ),
+                  ],
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.rss_feed_rounded, size: 19),
+                  title: Text(_selectedSourceName(context, c)),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 19),
+                  onTap: c.newsSources.isEmpty
+                      ? null
+                      : () => Navigator.pop(ctx, 'source'),
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_today_outlined, size: 18),
+                  title: Text(c.newsDate.isEmpty ? loc.text('日期') : c.newsDate),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 19),
+                  onTap: () => Navigator.pop(ctx, 'date'),
+                ),
+                const Divider(),
+                for (final level in NewsPriority.values)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(loc.newsPriorityLabel(level)),
+                    trailing: c.newsPriority == level
+                        ? Icon(Icons.check_rounded, size: 18, color: p.accent)
+                        : null,
+                    onTap: () => Navigator.pop(ctx, level.apiValue),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
-    return LayoutBuilder(
-      builder: (context, box) {
-        final wide = box.maxWidth >= 665;
-        final scopes = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final sc in NewsScope.values)
-              chip(
-                loc.newsScopeLabel(sc),
-                sc == ctrl.newsScope,
-                () => ctrl.setNewsFilter(scope: sc, q: _searchCtrl.text.trim()),
-              ),
-          ],
-        );
-        final filter = IconButton(
-          tooltip: loc.text(filtersOpen ? '收起筛选' : '筛选'),
-          isSelected: active || filtersOpen,
-          style: IconButton.styleFrom(
-            backgroundColor: active || filtersOpen ? p.accentSoft : p.surface,
-          ),
-          onPressed: () => setState(() => filtersOpen = !filtersOpen),
-          icon: Icon(
-            Icons.tune_rounded,
-            size: 22,
-            color: active || filtersOpen ? p.accent : p.secondary,
-          ),
-        );
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (wide) ...[scopes, const SizedBox(width: 14)],
-                  Expanded(
-                    child: TextField(
-                      controller: _searchCtrl,
-                      keyboardAppearance: p.brightness,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _submitSearch(),
-                      style: TextStyle(fontSize: 16, color: p.ink),
-                      decoration: InputDecoration(
-                        hintText: loc.text('搜索标题或关键词'),
-                        prefixIcon: IconButton(
-                          tooltip: loc.text('搜索'),
-                          onPressed: _submitSearch,
-                          icon: const Icon(Icons.search, size: 21),
-                        ),
-                        suffixIcon: ValueListenableBuilder(
-                          valueListenable: _searchCtrl,
-                          builder: (_, value, child) => value.text.isEmpty
-                              ? const SizedBox.shrink()
-                              : IconButton(
-                                  tooltip: loc.text('清空搜索'),
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    ctrl.setNewsFilter(q: '');
-                                  },
-                                  icon: const Icon(Icons.close, size: 18),
-                                ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  filter,
-                ],
-              ),
-              if (!wide)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(top: 8),
-                  child: scopes,
-                ),
-              if (filtersOpen || active)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(context).height < 560
-                          ? 68
-                          : 156,
-                    ),
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: [
-                          if (filtersOpen || ctrl.newsSource.isNotEmpty)
-                            chip(
-                              _selectedSourceName(context, ctrl),
-                              ctrl.newsSource.isNotEmpty,
-                              ctrl.newsSources.isEmpty ? null : _pickSource,
-                            ),
-                          if (filtersOpen || ctrl.newsDate.isNotEmpty)
-                            chip(
-                              ctrl.newsDate.isEmpty
-                                  ? loc.text('日期')
-                                  : ctrl.newsDate,
-                              ctrl.newsDate.isNotEmpty,
-                              _pickDate,
-                            ),
-                          for (final priority in NewsPriority.values)
-                            if (filtersOpen || ctrl.newsPriority == priority)
-                              chip(
-                                loc.newsPriorityLabel(priority),
-                                priority == ctrl.newsPriority,
-                                () => ctrl.setNewsFilter(
-                                  priority: priority,
-                                  clearPriority: ctrl.newsPriority == priority,
-                                ),
-                              ),
-                          if (hasActiveFilter)
-                            chip(loc.text('重置'), false, () {
-                              _searchCtrl.clear();
-                              ctrl.resetNewsFilter();
-                            }),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+    if (!mounted || choice == null) return;
+    if (choice == 'source') return _pickSource();
+    if (choice == 'date') return _pickDate();
+    if (choice == 'reset') {
+      setState(() {
+        _searching = false;
+        _pendingScope = null;
+        _searchCtrl.clear();
+      });
+      return c.resetNewsFilter();
+    }
+    final priority = NewsPriority.tryParse(choice);
+    await c.setNewsFilter(
+      priority: priority,
+      scope: _pendingScope,
+      clearPriority: c.newsPriority == priority,
     );
+    _pendingScope = null;
   }
 
   Widget _buildErrorStrip(
@@ -553,15 +621,17 @@ class _NewsTabState extends State<NewsTab> {
       );
     }
 
+    final gap = reading.gap(context);
     return ListView.separated(
       controller: _scrollCtrl,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 24),
+      addAutomaticKeepAlives: false,
       itemCount: items.length + 1,
       separatorBuilder: (_, idx) => idx < items.length - 1
-          ? const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 18),
-              child: Divider(height: 0.7),
+          ? Padding(
+              padding: EdgeInsets.symmetric(horizontal: gap),
+              child: const Divider(height: 0.7),
             )
           : const SizedBox.shrink(),
       itemBuilder: (context, index) {
@@ -570,6 +640,7 @@ class _NewsTabState extends State<NewsTab> {
         }
         final item = items[index];
         return _CompactNewsRow(
+          key: ValueKey(item.id),
           item: item,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
@@ -600,6 +671,24 @@ class _NewsTabState extends State<NewsTab> {
             width: 18,
             height: 18,
             child: CircularProgressIndicator(strokeWidth: 1.8, color: p.accent),
+          ),
+        ),
+      );
+    }
+    if (ctrl.newsHasMore && ctrl.newsError != null) {
+      return InkWell(
+        onTap: ctrl.loadMoreNews,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Center(
+            child: Text(
+              loc.text('重试'),
+              style: TextStyle(
+                color: p.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ),
       );
@@ -646,7 +735,7 @@ class _NewsTabState extends State<NewsTab> {
 }
 
 class _CompactNewsRow extends StatelessWidget {
-  const _CompactNewsRow({required this.item, required this.onTap});
+  const _CompactNewsRow({super.key, required this.item, required this.onTap});
 
   final MobileNewsListItem item;
   final VoidCallback onTap;
@@ -655,74 +744,103 @@ class _CompactNewsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final loc = l10n(context);
+    final gap = reading.gap(context);
     final rel = loc.relativeIso(item.publishedAt);
     final sourceLabel = loc.newsSourceLabel(item);
+    final meta = [
+      if (sourceLabel.isNotEmpty) sourceLabel,
+      if (rel.isNotEmpty) rel,
+    ].join(' · ');
     final priority = item.priority;
+    final priorityTone = priority == null
+        ? null
+        : newsPriorityColor(p, priority);
+    final isUrgent = priority == NewsPriority.urgent;
+
     return InkWell(
       onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: reading.gap(context),
-          vertical: 19,
+      child: Container(
+        decoration: isUrgent
+            ? BoxDecoration(
+                border: Border(left: BorderSide(color: p.coral, width: 2.5)),
+              )
+            : null,
+        padding: EdgeInsets.fromLTRB(
+          isUrgent ? (gap - 2.5).clamp(0.0, double.infinity) : gap,
+          15,
+          gap,
+          16,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              item.displayTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: reading.title(p.ink),
+            ),
+            if (item.summary.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                item.summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: reading.subtitle(p.summary),
+              ),
+            ],
+            const SizedBox(height: 8),
             Row(
               children: [
+                if (priority != null && priorityTone != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5.5,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: priorityTone.withValues(
+                        alpha: p.isDark ? 0.16 : 0.11,
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: priorityTone.withValues(alpha: 0.4),
+                        width: 0.6,
+                      ),
+                    ),
+                    child: Text(
+                      loc.newsPriorityLabel(priority),
+                      style: TextStyle(
+                        color: priorityTone,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                ],
                 Expanded(
-                  flex: 5,
                   child: Text(
-                    sourceLabel.isEmpty ? loc.text('新闻') : sourceLabel,
+                    meta.isEmpty ? loc.text('新闻') : meta,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: p.secondary,
-                      fontSize: 13,
-                      letterSpacing: .2,
-                    ),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ),
-                if (rel.isNotEmpty) ...[
+                if (item.selected) ...[
                   const SizedBox(width: 8),
-                  Flexible(
-                    flex: 2,
-                    child: Text(
-                      rel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: TextStyle(color: p.muted, fontSize: 13),
-                    ),
-                  ),
-                ],
-                if (item.selected || priority != null) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    flex: 3,
-                    child: Text(
-                      [
-                        if (priority != null) loc.newsPriorityLabel(priority),
-                        if (item.selected) loc.text('精选'),
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: priority == NewsPriority.urgent
-                            ? p.coral
-                            : p.muted,
-                      ),
+                  Text(
+                    loc.text('精选'),
+                    style: TextStyle(
+                      color: p.emerald,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ],
             ),
-            const SizedBox(height: 7),
-            Text(item.displayTitle, style: reading.title(p.ink)),
           ],
         ),
       ),

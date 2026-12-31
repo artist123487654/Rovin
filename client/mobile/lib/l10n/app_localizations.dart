@@ -111,7 +111,8 @@ class AppLocalizations {
       Localizations.of<AppLocalizations>(context, AppLocalizations) ??
       const AppLocalizations(Locale('zh'));
 
-  Map<String, String>? get _catalog => _specForCode(locale.languageCode).catalog;
+  Map<String, String>? get _catalog =>
+      _specForCode(locale.languageCode).catalog;
 
   String text(String key, [List<Object?> arguments = const []]) {
     final catalog = _catalog;
@@ -125,11 +126,7 @@ class AppLocalizations {
   /// Catalog-driven pluralization.
   /// Any registered catalog can supply `<key>#one` and `<key>#other` (or `<key>`).
   /// When no catalog is active (default Chinese), [key] itself is formatted directly.
-  String plural(
-    String key,
-    int count, [
-    List<Object?> extraArgs = const [],
-  ]) {
+  String plural(String key, int count, [List<Object?> extraArgs = const []]) {
     final catalog = _catalog;
     String template = key;
     if (catalog != null) {
@@ -157,15 +154,13 @@ class AppLocalizations {
     if (catalog == null) return value;
     if (catalog.containsKey(trimmed)) return catalog[trimmed]!;
 
-    final redirectMissing = RegExp(
-      r'^服务返回跳转但缺少目标地址（HTTP (\d+)）$',
-    ).firstMatch(trimmed);
+    final redirectMissing = RegExp(r'^服务返回跳转但缺少目标地址（HTTP (\d+)）$')
+        .firstMatch(trimmed);
     if (redirectMissing != null) {
       return text('error.redirect_missing', [redirectMissing[1]]);
     }
-    final crossOrigin = RegExp(
-      r'^已拦截跨站或不安全跳转（(.+)），防止令牌泄露$',
-    ).firstMatch(trimmed);
+    final crossOrigin = RegExp(r'^已拦截跨站或不安全跳转（(.+)），防止令牌泄露$')
+        .firstMatch(trimmed);
     if (crossOrigin != null) {
       return text('error.cross_origin_redirect', [crossOrigin[1]]);
     }
@@ -173,27 +168,21 @@ class AppLocalizations {
     if (unsafeRedirect != null) {
       return text('error.unsafe_redirect', [message(unsafeRedirect[1]!)]);
     }
-    final tooManyRedirects = RegExp(
-      r'^服务跳转次数过多（HTTP (\d+)）$',
-    ).firstMatch(trimmed);
+    final tooManyRedirects = RegExp(r'^服务跳转次数过多（HTTP (\d+)）$')
+        .firstMatch(trimmed);
     if (tooManyRedirects != null) {
       return text('error.too_many_redirects', [tooManyRedirects[1]]);
     }
-    final unauthorized = RegExp(
-      r'^访问令牌无效或未授权（HTTP (\d+)）$',
-    ).firstMatch(trimmed);
+    final unauthorized = RegExp(r'^访问令牌无效或未授权（HTTP (\d+)）$')
+        .firstMatch(trimmed);
     if (unauthorized != null) {
       return text('error.unauthorized', [unauthorized[1]]);
     }
-    final serviceError = RegExp(
-      r'^情报服务返回异常（HTTP (\d+)）$',
-    ).firstMatch(trimmed);
+    final serviceError = RegExp(r'^情报服务返回异常（HTTP (\d+)）$').firstMatch(trimmed);
     if (serviceError != null) {
       return text('error.service_http', [serviceError[1]]);
     }
-    final updateHttp = RegExp(
-      r'^检查更新失败 \(HTTP (\d+)\)$',
-    ).firstMatch(trimmed);
+    final updateHttp = RegExp(r'^检查更新失败 \(HTTP (\d+)\)$').firstMatch(trimmed);
     if (updateHttp != null) {
       return text('error.update_http', [updateHttp[1]]);
     }
@@ -307,6 +296,15 @@ class AppLocalizations {
     NewsPriority.normal => text('普通'),
   };
 
+  String opportunityKindLabel(String kind) =>
+      switch (kind.trim().toLowerCase()) {
+        'opportunity' || '机会' => text('机会'),
+        'risk' || '风险' => text('风险'),
+        'challenge' || '挑战' => text('挑战'),
+        'watch' || 'watchlist' || '观察' => text('观察'),
+        _ => kind.trim(),
+      };
+
   String opportunityStatusLabel(String rawStatus) {
     final s = rawStatus.trim();
     if (s.isEmpty) return text('观察中');
@@ -367,10 +365,7 @@ class AppLocalizations {
     return defaults[id] ?? id;
   }
 
-  String themeModeLabel(AppThemeMode mode) => switch (mode) {
-    AppThemeMode.paper => text('日间白'),
-    AppThemeMode.dark => text('炭黑'),
-  };
+  String themeModeLabel(AppThemeMode mode) => text(mode.label);
 
   String languageOptionLabel(AppLanguage lang) {
     if (lang == AppLanguage.system) return text('跟随系统');

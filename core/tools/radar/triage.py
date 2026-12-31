@@ -22,12 +22,11 @@ else:
     import fcntl
 
 from core.settings import safe_open
-from .db import IntelligenceDB
+from .db import IntelligenceDB, beijing_day_bounds
 from .text_utils import format_iso_utc, normalize_title, parse_iso_utc, utc_now
 
 DEFAULT_BASE_URL = ""
 DEFAULT_MODEL = ""
-DEFAULT_PRICE_INPUT_PER_M = DEFAULT_PRICE_CACHED_PER_M = DEFAULT_PRICE_OUTPUT_PER_M = 0.0
 
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
 _HAN_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
@@ -131,16 +130,13 @@ class TriageConfig:
     fetch_interval_minutes: int = 60
     analysis_interval_hours: float = 0
     keep_days: int = 90
-    triage_interval_minutes: float = 30.0
     batch_size: int = 80
-    max_groups: int = 500
-    lookback_hours: float = 24.0
+    # Optional scope for a single manual invocation only.
+    max_groups: int = 0
+    lookback_hours: float = 0
     timeout: float = 60.0
     retries: int = 2
     failure_cooldown_minutes: float = 5.0
-    price_input_per_m: float = DEFAULT_PRICE_INPUT_PER_M
-    price_cached_per_m: float = DEFAULT_PRICE_CACHED_PER_M
-    price_output_per_m: float = DEFAULT_PRICE_OUTPUT_PER_M
     wake_enabled: bool = True
     wake_threshold: int = 15
     max_interval_hours: float = 12.0
@@ -152,25 +148,19 @@ class TriageConfig:
     def from_env(cls, config_path: str | Path | None = None) -> TriageConfig:
         from core.settings import config
         settings = config(secret=True)
-        api_key = settings["key"]
+        api_key = settings["triageKey"]
         wake_flag = os.environ.get("YOURRADAR_TRIAGE_WAKE_ENABLED", "1").strip().lower()
         cfg = cls(
             api_key=api_key,
-            base_url=settings["endpoint"],
+            base_url=settings["triageEndpoint"],
             model=settings["triage"],
             enabled=True,
-            triage_interval_minutes=max(1.0, _env_float("YOURRADAR_TRIAGE_INTERVAL_MINUTES", 30.0)),
             batch_size=max(1, _env_int("YOURRADAR_TRIAGE_BATCH_SIZE", 80)),
-            max_groups=max(1, _env_int("YOURRADAR_TRIAGE_MAX_GROUPS", 500)),
-            lookback_hours=max(0.0, _env_float("YOURRADAR_TRIAGE_LOOKBACK_HOURS", 24.0)),
             timeout=max(5.0, _env_float("YOURRADAR_TRIAGE_TIMEOUT", 60.0)),
             retries=max(0, _env_int("YOURRADAR_TRIAGE_RETRIES", 2)),
             failure_cooldown_minutes=max(
                 0.0, _env_float("YOURRADAR_TRIAGE_FAILURE_COOLDOWN_MINUTES", 5.0)
             ),
-            price_input_per_m=_env_float("YOURRADAR_TRIAGE_PRICE_INPUT_PER_M", DEFAULT_PRICE_INPUT_PER_M),
-            price_cached_per_m=_env_float("YOURRADAR_TRIAGE_PRICE_CACHED_PER_M", DEFAULT_PRICE_CACHED_PER_M),
-            price_output_per_m=_env_float("YOURRADAR_TRIAGE_PRICE_OUTPUT_PER_M", DEFAULT_PRICE_OUTPUT_PER_M),
             wake_enabled=wake_flag not in ("0", "false", "no", "off"),
             wake_threshold=max(1, _env_int("YOURRADAR_WAKE_THRESHOLD", 15)),
             max_interval_hours=max(0.5, _env_float("YOURRADAR_WAKE_MAX_HOURS", 12.0)),
@@ -201,11 +191,8 @@ class TriageConfig:
         if isinstance(raw.get("wake_enabled"), bool):
             self.wake_enabled = raw["wake_enabled"]
         for key, attr, lo, cast in (
-            ("triage_interval_minutes", "triage_interval_minutes", 1.0, float),
             ("failure_cooldown_minutes", "failure_cooldown_minutes", 0.0, float),
             ("batch_size", "batch_size", 1, int),
-            ("max_groups", "max_groups", 1, int),
-            ("lookback_hours", "lookback_hours", 0.0, float),
             ("wake_threshold", "wake_threshold", 1, int),
             ("max_interval_hours", "max_interval_hours", 0.5, float),
             ("cooldown_minutes", "cooldown_minutes", 0.0, float),
@@ -226,11 +213,8 @@ class TriageConfig:
             "fetch_interval_minutes": self.fetch_interval_minutes,
             "analysis_interval_hours": self.analysis_interval_hours,
             "keep_days": self.keep_days,
-            "triage_interval_minutes": self.triage_interval_minutes,
             "failure_cooldown_minutes": self.failure_cooldown_minutes,
             "batch_size": self.batch_size,
-            "max_groups": self.max_groups,
-            "lookback_hours": self.lookback_hours,
             "wake_enabled": self.wake_enabled,
             "wake_threshold": self.wake_threshold,
             "max_interval_hours": self.max_interval_hours,
@@ -240,7 +224,7 @@ class TriageConfig:
         }
 
 
-SCHEDULE_FIELDS = ("fetch_interval_minutes", "enabled", "triage_interval_minutes",
+SCHEDULE_FIELDS = ("fetch_interval_minutes", "enabled",
                    "wake_enabled", "wake_threshold", "analysis_interval_hours", "keep_days")
 
 
@@ -251,8 +235,6 @@ def valid_schedule_value(name, value):
         return False
     if name == "analysis_interval_hours":
         return value == 0 or 0.5 <= value <= 8760
-    if name == "triage_interval_minutes":
-        return 1 <= value <= 525600
     if name == "wake_threshold":
         return type(value) is int and 1 <= value <= 500
     if name == "keep_days":
@@ -290,6 +272,7 @@ def save_triage_config_overrides(
         existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         if not isinstance(existing, dict):
             raise ValueError("TRIAGE_CONFIG.json must contain an object")
+        existing.pop("triage_interval_minutes", None)
         for key, value in updates.items():
             if key in SCHEDULE_FIELDS and not valid_schedule_value(key, value):
                 raise ValueError(f"Invalid setting: {key}")
@@ -298,23 +281,6 @@ def save_triage_config_overrides(
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic(path, json.dumps(existing, ensure_ascii=False, indent=2) + "\n")
         return existing
-
-
-def estimate_cost_cny(
-    *,
-    prompt_tokens: int,
-    cached_tokens: int,
-    completion_tokens: int,
-    cfg: TriageConfig,
-) -> float:
-    cached = max(0, min(int(cached_tokens), int(prompt_tokens)))
-    uncached = max(0, int(prompt_tokens) - cached)
-    comp = max(0, int(completion_tokens))
-    return (
-        uncached * cfg.price_input_per_m
-        + cached * cfg.price_cached_per_m
-        + comp * cfg.price_output_per_m
-    ) / 1_000_000.0
 
 
 def load_active_radar(radar_path: str | Path, *, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -354,7 +320,7 @@ def load_active_radar(radar_path: str | Path, *, now: datetime | None = None) ->
                 "ignore": str(entry.get("ignore", "")).strip(),
             }
         )
-    return active[:25]
+    return active
 
 
 def load_profile_excerpt(me_path: str | Path, *, max_chars: int = 1200) -> str:
@@ -377,7 +343,8 @@ DEFAULT_TRIAGE_PROMPT = """你是 Rovin 情报库的无状态初筛员，作为�
    - 命中雷达或个人兴趣的新闻保留并标注；有明确限定或排除项时优先遵守。
    - 在未违背用户排除或限定范围的前提下，雷达和兴趣之外若出现反常识数据、技术/开源拐点、政策/监管突变、供需错配、重大风险或可低成本验证的新机会，可酌情保留（放入 `serendipity` 桶）。
 4. **关注反证**：对已有共识或雷达关注事件的否认、推迟、回落、驳回、撤回等反证信号，一律保留并提高重要度。
-5. **紧急度（urgent）**：仅在出现高时效重大事件、重大反转/反证，或命中 `priority=urgent` 雷达时设为 `true`，并给出简短稳定的 `event_key`（如 `anthropic-2t-valuation`，同事件尽量一致以便去重）。"""
+5. **重要度分级（priority）**：保留（keep）不等于重要！普通有信息量的新闻默认标 `normal`；仅当直接命中核心关注、出现明确行业拐点/重磅发布/实质财务或政策变化/明确反证时才标 `high`（通常不超过本批保留条数的 20%–30%）。
+6. **紧急度（urgent）**：仅在出现高时效重大事件、重大反转/反证，或命中 `priority=urgent` 雷达时设为 `true`，并给出简短稳定的 `event_key`（如 `anthropic-2t-valuation`，同事件尽量一致以便去重）。"""
 
 _OUTPUT_CONTRACT = """输出格式约束（系统解析契约，必须严格遵守）：
 - 必须严格输出合法 JSON 对象，不要输出额外解释或 Markdown 围栏外的文字。
@@ -401,13 +368,13 @@ _OUTPUT_CONTRACT = """输出格式约束（系统解析契约，必须严格遵�
 }"""
 
 
-def load_triage_prompt(prompt_path: str | Path | None, *, max_chars: int = 4000) -> str:
+def load_triage_prompt(prompt_path: str | Path | None, *, max_chars: int | None = None) -> str:
     """Load editable screening instructions from workspace/TRIAGE_PROMPT.md, with fallback."""
     if prompt_path is not None:
         path = Path(prompt_path)
         if path.exists():
             try:
-                txt = path.read_text(encoding="utf-8").strip()
+                txt = path.read_text(encoding="utf-8-sig").strip()
                 if txt:
                     return txt[:max_chars]
             except OSError:
@@ -513,12 +480,133 @@ _INPROC_LOCKS_GUARD = threading.Lock()
 _INPROC_TRIAGE_LOCKS: dict[str, threading.Lock] = {}
 
 
+_MAX_400_SPLIT_DEPTH = 7
+_MAX_BLOCKED_LEAVES_PER_BATCH = 5
+_BLOCKED_REASON = "初筛接口 HTTP 400（触发内容风控或格式拒收，已自动跳过）"
+_CONTENT_FILTER_CODES = frozenset({
+    "data_inspection_failed",
+    "content_filter",
+    "content_policy_violation",
+    "inappropriate_content",
+    "sensitive_content",
+    "1301",
+})
+_GLOBAL_400_CODES = frozenset({
+    "invalid_api_key",
+    "authentication_error",
+    "unauthorized",
+    "invalid_authentication",
+    "model_not_found",
+    "invalid_model",
+    "model_not_supported",
+    "unsupported_model",
+    "insufficient_quota",
+    "quota_exceeded",
+    "account_deactivated",
+    "billing_not_active",
+    "unsupported_parameter",
+    "unknown_parameter",
+    "invalid_parameter_value",
+})
+_GLOBAL_400_TYPES = frozenset({
+    "authentication_error",
+    "permission_error",
+    "not_found_error",
+})
+_GLOBAL_400_MSG_RE = re.compile(
+    r"(invalid[\s_-]*api[\s_-]*key|incorrect\s+api\s+key|model\s+not\s+found|"
+    r"model\b.*does\s+not\s+exist|unknown\s+model|invalid\s+model|"
+    r"unsupported\s+parameter|unknown\s+parameter|response_format|"
+    r"enable_thinking|insufficient\s+quota|not\s+authorized)",
+    re.I,
+)
+
+
+def _extract_http_error_detail(exc: urllib.error.HTTPError) -> tuple[str, str, str]:
+    """Read and parse structured error fields (code, type, message) from an HTTPError body."""
+    raw_text = ""
+    try:
+        raw_bytes = exc.read(4096)
+        if isinstance(raw_bytes, (bytes, bytearray)):
+            raw_text = raw_bytes.decode("utf-8", errors="replace").strip()
+        elif isinstance(raw_bytes, str):
+            raw_text = raw_bytes.strip()
+    except Exception:
+        raw_text = ""
+    if not raw_text:
+        return ("", "", "")
+    code = ""
+    err_type = ""
+    message = ""
+    try:
+        parsed = json.loads(raw_text)
+        if isinstance(parsed, dict):
+            err_obj = parsed.get("error")
+            if isinstance(err_obj, dict):
+                code = str(err_obj.get("code") or parsed.get("code") or "").strip()
+                err_type = str(err_obj.get("type") or parsed.get("type") or "").strip()
+                message = str(err_obj.get("message") or parsed.get("message") or "").strip()
+            else:
+                code = str(parsed.get("code") or "").strip()
+                err_type = str(parsed.get("type") or "").strip()
+                message = str(parsed.get("message") or (err_obj if isinstance(err_obj, str) else "")).strip()
+    except (json.JSONDecodeError, TypeError, ValueError):
+        message = raw_text
+    code = _WS_COLLAPSE_RE.sub(" ", code)[:64]
+    err_type = _WS_COLLAPSE_RE.sub(" ", err_type)[:64]
+    message = _WS_COLLAPSE_RE.sub(" ", message)[:160]
+    return (code, err_type, message)
+
+
+def _format_fatal_http_message(status: int, code: str, message: str) -> str:
+    head = f"初筛接口 HTTP {status}"
+    if code:
+        head = f"{head} [{code}]"
+    if message:
+        return f"{head}: {message}"
+    return head
+
+
+def _is_http_400(exc: Exception) -> bool:
+    """Return True if exc is a bisectable HTTP 400 (content filter or unknown 400),
+    False for non-400 errors or explicit global config/auth/model/parameter 400s."""
+    status = getattr(exc, "http_status", None)
+    if status is not None:
+        if status != 400:
+            return False
+    elif "HTTP 400" not in str(exc):
+        return False
+    code = str(getattr(exc, "error_code", "") or "").strip().lower()
+    err_type = str(getattr(exc, "error_type", "") or "").strip().lower()
+    err_msg = str(getattr(exc, "error_message", "") or "").strip()
+    if code in _CONTENT_FILTER_CODES:
+        return True
+    if code in _GLOBAL_400_CODES or err_type in _GLOBAL_400_TYPES:
+        return False
+    if err_msg and _GLOBAL_400_MSG_RE.search(err_msg):
+        return False
+    return True
+
+
 class _TriageFatalError(ValueError):
     """Non-retryable client/auth/billing error (HTTP 400/401/402/403/404/422)."""
 
-    def __init__(self, message: str, *, usage: dict[str, int] | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        usage: dict[str, int] | None = None,
+        http_status: int | None = None,
+        error_code: str = "",
+        error_type: str = "",
+        error_message: str = "",
+    ) -> None:
         super().__init__(message)
         self.usage = usage or {}
+        self.http_status = http_status
+        self.error_code = error_code
+        self.error_type = error_type
+        self.error_message = error_message
 
 
 class _TriageTransportError(RuntimeError):
@@ -554,7 +642,8 @@ def _extract_usage(raw_usage: Any) -> dict[str, int]:
     total_tokens = int(usage.get("total_tokens") or (prompt_tokens + completion_tokens))
     details = usage.get("prompt_tokens_details") or {}
     cached_tokens = int(
-        usage.get("prompt_cache_hit_tokens")
+        usage.get("cached_tokens")
+        or usage.get("prompt_cache_hit_tokens")
         or (details.get("cached_tokens") if isinstance(details, dict) else 0)
         or 0
     )
@@ -650,7 +739,6 @@ def _skipped_run_result(
         "cached_tokens": 0,
         "completion_tokens": 0,
         "total_tokens": 0,
-        "estimated_cost_cny": 0.0,
         "summary": summary,
         "dry_run": dry_run,
         "wake": {"triggered": False, "trigger_type": "", "report": ""},
@@ -666,7 +754,7 @@ def call_triage_llm(
     """Call OpenAI-compatible chat completions endpoint (default: 可配置模型)."""
     if not cfg.api_key or not cfg.model or not cfg.base_url:
         raise ValueError(
-            "请先设置初筛模型和共享 API 连接"
+            "请先设置初筛模型和 API 连接"
         )
 
     url = f"{cfg.base_url}/chat/completions"
@@ -679,6 +767,9 @@ def call_triage_llm(
         "temperature": 0.2,
         "response_format": {"type": "json_object"},
     }
+    from urllib.parse import urlsplit
+    if urlsplit(cfg.base_url).hostname == "api.deepseek.com" and cfg.model in ("deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro"):
+        payload["thinking"] = {"type": "disabled"}
     if "dashscope.aliyuncs.com" in cfg.base_url:
         payload["enable_thinking"] = False
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -704,7 +795,8 @@ def call_triage_llm(
             if not isinstance(data, dict):
                 raise ValueError("Invalid JSON object in triage API response")
             # Account for tokens as soon as the server returns a response body.
-            _add_usage(accum_usage, _extract_usage(data.get("usage")))
+            tokens = _extract_usage(data.get("usage"))
+            _add_usage(accum_usage, tokens)
             choices = data.get("choices") or []
             if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                 raise ValueError("No choices in response")
@@ -726,7 +818,15 @@ def call_triage_llm(
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
             last_exc = exc
             if isinstance(exc, urllib.error.HTTPError) and exc.code in _FATAL_HTTP_CODES:
-                raise _TriageFatalError(f"初筛接口 HTTP {exc.code}", usage=accum_usage) from exc
+                err_code, err_type, err_msg = _extract_http_error_detail(exc)
+                raise _TriageFatalError(
+                    _format_fatal_http_message(exc.code, err_code, err_msg),
+                    usage=accum_usage,
+                    http_status=exc.code,
+                    error_code=err_code,
+                    error_type=err_type,
+                    error_message=err_msg,
+                ) from exc
             last_is_transport = isinstance(
                 exc, (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError)
             )
@@ -752,8 +852,7 @@ def _normalize_event_key(raw_key: str, matched_topic: str, title: str, group_id:
 
 def default_wake_runner(agent_name: str, reason: str) -> tuple[bool, str]:
     from core.runtime.jobs import signal_radar
-    signal_radar()
-    return True, "queued"
+    return (True, "queued") if signal_radar() else (False, "already pending or disabled")
 
 
 def evaluate_and_trigger_wake(
@@ -774,7 +873,7 @@ def evaluate_and_trigger_wake(
     """
     now_dt = now or utc_now()
     now_iso = format_iso_utc(now_dt)
-    summary = db.get_pending_triage_summary(urgent_dedup_hours=cfg.urgent_dedup_hours)
+    summary = db.get_pending_triage_summary(urgent_dedup_hours=cfg.urgent_dedup_hours, now=now_dt)
     pending_count = int(summary["pending_count"])
     pending_urgent = summary["pending_urgent"]
     recent_urgent_keys = set(summary["recent_urgent_keys"])
@@ -840,13 +939,21 @@ def evaluate_and_trigger_wake(
             "report": report,
         }
 
-    ok, detail = wake_runner(cfg.wake_agent, report)
+    if wake_runner is default_wake_runner:
+        from core.runtime.jobs import signal_radar
+        ok = signal_radar(expected_turn=summary["checkpoint_turn"])
+        if not ok:
+            return {"triggered": False, "trigger_type": "", "pending_count": pending_count,
+                    "report": "", "detail": "coalesced or disabled"}
+        detail = "queued"
+    else:
+        ok, detail = wake_runner(cfg.wake_agent, report)
     db.record_triage_wake(
         trigger_type=trigger_type,
         pending_count=pending_count,
         urgent_keys=new_urgent_keys,
         report=report,
-        status="ok" if ok else "error",
+        status=("queued" if wake_runner is default_wake_runner else "ok") if ok else "error",
         error="" if ok else detail,
         triggered_at=now_iso,
     )
@@ -882,6 +989,7 @@ def run_triage(
     dry_run: bool = False,
     no_wake: bool = False,
     force: bool = False,
+    should_stop: Callable[[], bool] | None = None,
     llm_caller: Callable[[TriageConfig, str, str], dict[str, Any]] = call_triage_llm,
     wake_runner: Callable[[str, str], tuple[bool, str]] = default_wake_runner,
     now: datetime | None = None,
@@ -895,7 +1003,7 @@ def run_triage(
             started_at=started_at,
             model=cfg.model,
             skip_reason="paused",
-            summary="初筛已暂停（使用 om.py triage-config --resume 恢复）",
+            summary="初筛已暂停（使用 radar triage-config --resume 恢复）",
             dry_run=dry_run,
         )
 
@@ -909,8 +1017,8 @@ def run_triage(
                 dry_run=dry_run,
             )
 
-        # Respect dynamic triage_interval_minutes and failure retry cooldown unless --force is passed
-        if not force and (cfg.triage_interval_minutes > 0 or cfg.failure_cooldown_minutes > 0):
+        # Fetch completion sets the cadence. Only failed runs need a cooldown.
+        if not force and cfg.failure_cooldown_minutes > 0:
             recent_runs = db.conn.execute(
                 """
                 SELECT started_at, finished_at, batches_ok, batches_failed, error
@@ -922,30 +1030,14 @@ def run_triage(
             ).fetchall()
             if recent_runs:
                 latest = recent_runs[0]
-                if int(latest["batches_ok"] or 0) > 0:
-                    if cfg.triage_interval_minutes > 0 and latest["started_at"]:
-                        last_dt = parse_iso_utc(latest["started_at"])
-                        if last_dt is not None:
-                            elapsed_min = (started_dt - last_dt).total_seconds() / 60.0
-                            if 0 <= elapsed_min < cfg.triage_interval_minutes - 0.5:
-                                return _skipped_run_result(
-                                    started_at=started_at,
-                                    model=cfg.model,
-                                    skip_reason="not_due",
-                                    summary=(
-                                        f"未到初筛间隔（距上次 {elapsed_min:.1f}m "
-                                        f"< {cfg.triage_interval_minutes:.0f}m）"
-                                    ),
-                                    dry_run=dry_run,
-                                )
-                elif int(latest["batches_failed"] or 0) > 0 and cfg.failure_cooldown_minutes > 0:
+                if latest["batches_failed"]:
                     consecutive_failed = 0
                     for row in recent_runs:
-                        if int(row["batches_ok"] or 0) == 0 and int(row["batches_failed"] or 0) > 0:
+                        if row["batches_failed"]:
                             consecutive_failed += 1
                         else:
                             break
-                    cap_min = max(cfg.triage_interval_minutes, cfg.failure_cooldown_minutes)
+                    cap_min = max(cfg.fetch_interval_minutes, cfg.failure_cooldown_minutes)
                     err_text = str(latest["error"] or "")
                     if _FATAL_HTTP_RE.search(err_text):
                         cooldown_min = cap_min
@@ -970,14 +1062,24 @@ def run_triage(
                                 dry_run=dry_run,
                             )
 
-        groups = db.get_untriaged_groups(
-            limit=cfg.max_groups,
-            since_hours=cfg.lookback_hours if cfg.lookback_hours > 0 else None,
-        )
+        if cfg.lookback_hours > 0:
+            group_ids = db.untriaged_ids(
+                limit=cfg.max_groups,
+                since_hours=cfg.lookback_hours,
+                now=started_dt,
+            )
+        else:
+            day_start, day_end = beijing_day_bounds(started_dt)
+            group_ids = db.untriaged_ids(
+                limit=cfg.max_groups,
+                first_seen_since=day_start,
+                first_seen_until=day_end,
+                now=started_dt,
+            )
 
-        if not groups:
+        if not group_ids:
             wake_res: dict[str, Any] = {"triggered": False, "trigger_type": "", "report": ""}
-            if not no_wake:
+            if not no_wake and not (should_stop and should_stop()):
                 wake_res = evaluate_and_trigger_wake(
                     db,
                     cfg,
@@ -1001,7 +1103,6 @@ def run_triage(
                 "cached_tokens": 0,
                 "completion_tokens": 0,
                 "total_tokens": 0,
-                "estimated_cost_cny": 0.0,
                 "summary": "无新增待初筛条目",
                 "dry_run": dry_run,
                 "wake": wake_res,
@@ -1010,7 +1111,7 @@ def run_triage(
 
         if not (cfg.api_key and cfg.model and cfg.base_url) and llm_caller is call_triage_llm:
             raise ValueError(
-                "请先在设置中配置初筛模型和共享连接。"
+                "请先在设置中配置初筛模型和 API 连接。"
             )
 
         radar_items = load_active_radar(radar_path, now=started_dt)
@@ -1027,47 +1128,14 @@ def run_triage(
         kept_groups = 0
         dropped_groups = 0
         urgent_groups = 0
-        prompt_tokens = 0
-        cached_tokens = 0
-        completion_tokens = 0
-        total_tokens = 0
+        totals = dict.fromkeys(("prompt_tokens", "cached_tokens", "completion_tokens", "total_tokens"), 0)
+
         batch_summaries: list[str] = []
         errors: list[str] = []
 
-        for i in range(0, len(groups), cfg.batch_size):
-            batch = groups[i : i + cfg.batch_size]
-            batch_by_id = {int(g["group_id"]): g for g in batch}
-            user_prompt = build_batch_user_prompt(batch)
-
-            try:
-                resp = llm_caller(cfg, system_prompt, user_prompt)
-                usage = _extract_usage(resp.get("usage") if isinstance(resp, dict) else None)
-                prompt_tokens += usage["prompt_tokens"]
-                cached_tokens += usage["cached_tokens"]
-                completion_tokens += usage["completion_tokens"]
-                total_tokens += usage["total_tokens"]
-                parsed = resp["parsed"]
-                _validate_keep(parsed.get("keep"), batch_by_id)
-            except Exception as exc:
-                # Do NOT mark this batch as triaged so the next run automatically retries it
-                exc_usage = getattr(exc, "usage", None)
-                if isinstance(exc_usage, dict) and exc_usage:
-                    eu = _extract_usage(exc_usage)
-                    prompt_tokens += eu["prompt_tokens"]
-                    cached_tokens += eu["cached_tokens"]
-                    completion_tokens += eu["completion_tokens"]
-                    total_tokens += eu["total_tokens"]
-                batches_failed += 1
-                consecutive_batch_failures += 1
-                errors.append(f"batch[{i}:{i + len(batch)}]: {exc}")
-                if (
-                    isinstance(exc, (_TriageFatalError, _TriageTransportError))
-                    or _FATAL_HTTP_RE.search(str(exc))
-                    or consecutive_batch_failures >= 2
-                ):
-                    break
-                continue
-
+        def _persist_parsed(sub_batch: list[dict[str, Any]], parsed: dict[str, Any]) -> None:
+            nonlocal batches_ok, consecutive_batch_failures, scanned_groups, kept_groups, dropped_groups, urgent_groups
+            batch_by_id = {int(g["group_id"]): g for g in sub_batch}
             batches_ok += 1
             consecutive_batch_failures = 0
 
@@ -1151,17 +1219,122 @@ def run_triage(
             if not dry_run:
                 db.save_triage_batch(records, model=cfg.model)
 
-        cost_cny = estimate_cost_cny(
-            prompt_tokens=prompt_tokens,
-            cached_tokens=cached_tokens,
-            completion_tokens=completion_tokens,
-            cfg=cfg,
-        )
+        def _mark_blocked(sub_batch: list[dict[str, Any]]) -> None:
+            nonlocal scanned_groups, dropped_groups
+            records = [
+                {
+                    "group_id": int(g["group_id"]),
+                    "last_triaged_seq": int(g["latest_seq"]),
+                    "decision": "drop",
+                    "bucket": "blocked",
+                    "priority": "low",
+                    "urgent": False,
+                    "event_key": "",
+                    "matched_topic": "",
+                    "reason": _BLOCKED_REASON,
+                    "title_zh": "",
+                }
+                for g in sub_batch
+            ]
+            dropped_groups += len(records)
+            scanned_groups += len(records)
+            if not dry_run:
+                db.save_triage_batch(records, model=cfg.model)
+
+        for i in range(0, len(group_ids), cfg.batch_size):
+            if should_stop and should_stop():
+                break
+            batch = db.get_untriaged_groups(ids=group_ids[i:i+cfg.batch_size])
+            if not batch:
+                continue
+
+            sub_succeeded = 0
+            blocked_leaves = 0
+            consecutive_400_leaves = 0
+            pending_blocked: list[list[dict[str, Any]]] = []
+            abort_run = False
+
+            def _process_slice(sub_batch: list[dict[str, Any]], depth: int) -> None:
+                nonlocal batches_failed, consecutive_batch_failures, sub_succeeded
+                nonlocal blocked_leaves, consecutive_400_leaves, abort_run
+                if abort_run or (should_stop and should_stop()):
+                    return
+                sub_by_id = {int(g["group_id"]): g for g in sub_batch}
+                user_prompt = build_batch_user_prompt(sub_batch)
+                try:
+                    resp = llm_caller(cfg, system_prompt, user_prompt)
+                    _add_usage(totals, _extract_usage(resp.get("usage") if isinstance(resp, dict) else None))
+                    parsed = resp["parsed"]
+                    _validate_keep(parsed.get("keep"), sub_by_id)
+                except Exception as exc:
+                    exc_usage = getattr(exc, "usage", None)
+                    if isinstance(exc_usage, dict) and exc_usage:
+                        _add_usage(totals, _extract_usage(exc_usage))
+                    if _is_http_400(exc):
+                        can_split = (
+                            len(sub_batch) > 1
+                            and depth < _MAX_400_SPLIT_DEPTH
+                            and blocked_leaves < _MAX_BLOCKED_LEAVES_PER_BATCH
+                        )
+                        if can_split:
+                            mid = len(sub_batch) // 2
+                            _process_slice(sub_batch[:mid], depth + 1)
+                            if not abort_run:
+                                _process_slice(sub_batch[mid:], depth + 1)
+                            return
+                        blocked_leaves += 1
+                        consecutive_400_leaves += 1
+                        if sub_succeeded == 0 and consecutive_400_leaves >= 3:
+                            # Global 400 (e.g. bad model ID): abort without falsely blocking items
+                            batches_failed += 1
+                            consecutive_batch_failures += 1
+                            errors.append(f"batch[{i}:{i + len(batch)}]: {exc}")
+                            abort_run = True
+                            return
+                        if sub_succeeded > 0:
+                            _mark_blocked(sub_batch)
+                        else:
+                            pending_blocked.append(sub_batch)
+                        return
+
+                    # Non-400 failure: preserve retry semantics
+                    batches_failed += 1
+                    consecutive_batch_failures += 1
+                    errors.append(f"batch[{i}:{i + len(batch)}]: {exc}")
+                    if (
+                        isinstance(exc, (_TriageFatalError, _TriageTransportError))
+                        or _FATAL_HTTP_RE.search(str(exc))
+                        or consecutive_batch_failures >= 2
+                    ):
+                        abort_run = True
+                    return
+
+                sub_succeeded += 1
+                consecutive_400_leaves = 0
+                if pending_blocked:
+                    for pb in pending_blocked:
+                        _mark_blocked(pb)
+                    pending_blocked.clear()
+                _persist_parsed(sub_batch, parsed)
+
+            _process_slice(batch, 0)
+            if not abort_run and pending_blocked:
+                if sub_succeeded > 0 or len(batch) == 1:
+                    for pb in pending_blocked:
+                        _mark_blocked(pb)
+                else:
+                    batches_failed += 1
+                    consecutive_batch_failures += 1
+                    errors.append(f"batch[{i}:{i + len(batch)}]: 初筛接口 HTTP 400")
+                    abort_run = True
+            if abort_run:
+                break
+
         combined_summary = " ".join(batch_summaries)[:500]
         finished_at = started_at if now is not None else format_iso_utc(utc_now())
 
         wake_res = {"triggered": False, "trigger_type": "", "report": ""}
-        if not no_wake:
+        if not no_wake and not (should_stop and should_stop()):
             wake_res = evaluate_and_trigger_wake(
                 db,
                 cfg,
@@ -1182,11 +1355,7 @@ def run_triage(
             "kept_groups": kept_groups,
             "dropped_groups": dropped_groups,
             "urgent_groups": urgent_groups,
-            "prompt_tokens": prompt_tokens,
-            "cached_tokens": cached_tokens,
-            "completion_tokens": completion_tokens,
-            "total_tokens": total_tokens,
-            "estimated_cost_cny": round(cost_cny, 6),
+            **totals,
             "summary": combined_summary,
             "wake_triggered": bool(wake_res.get("triggered")),
             "wake_reason": str(wake_res.get("trigger_type") or ""),

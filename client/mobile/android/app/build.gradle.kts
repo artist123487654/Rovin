@@ -41,7 +41,8 @@ val releaseKeyPassword = signingValue(
 )
 
 val requireReleaseSigning =
-    System.getenv("ROVIN_REQUIRE_RELEASE_SIGNING")?.trim()?.lowercase() in setOf("1", "true", "yes")
+    System.getenv("ROVIN_REQUIRE_RELEASE_SIGNING")?.trim()?.lowercase() in setOf("1", "true", "yes") ||
+        gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
 val hasAnyReleaseSigningInput =
     listOf(releaseStoreFilePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
         .any { it.isNotEmpty() }
@@ -56,7 +57,7 @@ if (hasAnyReleaseSigningInput && !hasCompleteReleaseSigning) {
 }
 if (requireReleaseSigning && !hasCompleteReleaseSigning) {
     throw GradleException(
-        "ROVIN_REQUIRE_RELEASE_SIGNING is set, but Android release signing credentials are missing.",
+        "Android release signing credentials are missing. Use a debug build for development.",
     )
 }
 
@@ -82,8 +83,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "dev.yourradar.yourradar"
+        applicationId = "dev.rovin.rovin"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -108,14 +108,9 @@ android {
     }
 
     buildTypes {
+        debug { applicationIdSuffix = ".debug" }
         release {
-            // Uses official release signing when configured via env vars or android/key.properties;
-            // preserves local personal debug signing when unconfigured.
-            signingConfig = if (resolvedReleaseStoreFile != null) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }

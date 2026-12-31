@@ -18,19 +18,53 @@ async function status(...args) {
   });
   return JSON.parse(stdout);
 }
-let child;
+let child, preference, retry, starting;
+let generation = 0;
+const port = 8743;
+
+function enabled(local) {
+  if (!preference) return false;
+  try {
+    return fs.readFileSync(preference, "utf8").trim() === local.url;
+  } catch {
+    return false;
+  }
+}
+
 function stop() {
+  generation++;
+  clearTimeout(retry);
   child?.kill();
   child = null;
 }
-async function pair(action, local, request) {
-  if (action === "status") return { active: !!child };
-  if (action === "stop") {
-    stop();
-    await request("control/revoke", {}, local);
-    return { active: false };
+
+function schedule(local) {
+  clearTimeout(retry);
+  if (!enabled(local)) return;
+  retry = setTimeout(() => resume(local), 15000);
+  retry.unref();
+}
+
+function resume(local, folder) {
+  if (folder) preference = path.join(folder, "mobile-sharing.txt");
+  if (!enabled(local) || child) return;
+  ensureSharing(local).catch(() => {
+    if (enabled(local)) schedule(local);
+  });
+}
+
+function ensureSharing(local) {
+  if (!starting) {
+    starting = start(local, generation).finally(() => {
+      starting = null;
+    });
   }
-  if (action !== "invite") throw Error(mt("unknownAction"));
+  return starting;
+}
+
+async function start(local, epoch) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(local.url))
+    throw Error(mt("serveStartFailed"));
   const net = await status("status").catch((err) => {
     if (err?.code === "ENOENT") throw Error(mt("tailscaleMissing"));
     return null;
@@ -38,14 +72,16 @@ async function pair(action, local, request) {
   if (!net?.Self?.Online || !net.Self.DNSName)
     throw Error(mt("tailscaleSameNet"));
   const name = net.Self.DNSName.replace(/\.$/, "");
-  const port = 8743;
+
   const address = "https://" + name + ":" + port;
-  const ticket = await request("control/invite", {}, local).catch(() => {
-    throw Error(mt("restartForPairing"));
-  });
   if (!child) {
     const before = await status("serve", "status");
-    if (before?.TCP?.[port] || before?.AllowFunnel?.[name + ":" + port])
+    if (epoch !== generation) throw Error(mt("serveStartFailed"));
+    if (
+      [before, ...Object.values(before?.Foreground || {})].some(
+        (v) => v?.TCP?.[port] || v?.AllowFunnel?.[name + ":" + port],
+      )
+    )
       throw Error(mt("port8743InUse"));
     const p = spawn(binary, ["serve", "--https=" + port, local.url], {
       windowsHide: true,
@@ -53,7 +89,10 @@ async function pair(action, local, request) {
     });
     child = p;
     const clear = () => {
-      if (child === p) child = null;
+      if (child === p) {
+        child = null;
+        schedule(local);
+      }
     };
     p.once("error", clear);
     p.once("exit", clear);
@@ -76,10 +115,32 @@ async function pair(action, local, request) {
       }
       if (!child) throw Error();
     } catch {
-      stop();
+      if (child === p) p.kill();
       throw Error(mt("serveStartFailed"));
     }
   }
+
+  if (epoch !== generation || !child) throw Error(mt("serveStartFailed"));
+  return address;
+}
+
+async function pair(action, local, request) {
+  if (action === "status") return { active: !!child, enabled: enabled(local) };
+  if (action === "stop") {
+    if (preference) fs.rmSync(preference, { force: true });
+    stop();
+    await request("control/revoke", {}, local);
+    return { active: false };
+  }
+  if (action !== "invite") throw Error(mt("unknownAction"));
+  const epoch = generation;
+  const ticket = await request("control/invite", {}, local).catch(() => {
+    throw Error(mt("restartForPairing"));
+  });
+  if (epoch !== generation) throw Error(mt("serveStartFailed"));
+  const address = await ensureSharing(local);
+  if (epoch !== generation) throw Error(mt("serveStartFailed"));
+  if (preference) fs.writeFileSync(preference, local.url);
   const url =
     "yourradar://pair?host=" + encodeURIComponent(address) + "#" + ticket.code;
   return {
@@ -88,6 +149,6 @@ async function pair(action, local, request) {
     image: await QRCode.toDataURL(url, { width: 440, margin: 3 }),
   };
 }
-module.exports = { pair, stop };
+module.exports = { pair, stop, resume };
 
 module.exports.status = status;

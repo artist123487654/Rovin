@@ -91,7 +91,8 @@ function describe(item: WorkItem, t: (key: I18nKey) => string) {
   const name = item.name.trim();
   const match = name.match(/^radar(?:\.cmd)?\s+([\w-]+)(?:\s+(\d+))?/i);
   if (match) {
-    const opKey = operationKeys[match[1].toLowerCase()] || "worklog.op.fallback";
+    const opKey =
+      operationKeys[match[1].toLowerCase()] || "worklog.op.fallback";
     return t(opKey) + (match[2] ? " #" + match[2] : "");
   }
   const command = name.split(/\s/)[0].toLowerCase();
@@ -136,19 +137,6 @@ export function WorkLog({
     ...item,
     status: effectiveToolStatus(item.status, turnStatus),
   }));
-  const groups: WorkItem[][] = [];
-  for (const item of resolved) {
-    const prev = groups.at(-1);
-    if (
-      prev &&
-      item.status === "done" &&
-      prev[0].status === "done" &&
-      item.name === prev[0].name &&
-      item.summary === prev[0].summary
-    )
-      prev.push(item);
-    else groups.push([item]);
-  }
   const errors = resolved.filter(
     (entry) => entry.status === "error" || entry.status === "failed",
   ).length;
@@ -191,9 +179,8 @@ export function WorkLog({
         <ChevronDown className="fold-arrow" />
       </summary>
       <div className="activity-list">
-        {groups.map((group) => {
-          const item = group[0],
-            ms = group.reduce((sum, entry) => sum + (entry.elapsedMs || 0), 0);
+        {resolved.map((item) => {
+          const ms = item.elapsedMs || 0;
           const failed = item.status === "error" || item.status === "failed";
           const interrupted = item.status === "interrupted";
           const cancelled = item.status === "cancelled";
@@ -218,59 +205,41 @@ export function WorkLog({
                 : cancelled
                   ? Square
                   : Clock3;
-          const label = describe(item, t);
+          const command = item.summary?.trim() || item.name;
+          const detail = item.detail?.trim();
           return (
-            <details key={item.id} className="step">
-              <summary>
-                <Icon
-                  className={
-                    failed || interrupted
-                      ? "issue"
-                      : running
-                        ? "working"
-                        : "state"
-                  }
-                  aria-label={state}
-                />
-                <span className="step-name">{label}</span>
-                {(failed || interrupted || cancelled) && (
-                  <span
-                    className={
-                      "step-state" + (failed || interrupted ? " issue" : "")
-                    }
-                  >
-                    {state}
-                  </span>
-                )}
-                {group.length > 1 && (
-                  <span>
-                    {t("worklog.repeatCount", { count: group.length })}
-                  </span>
-                )}
-                {ms > 0 && <time>{formatElapsed(ms)}</time>}
-                <ChevronDown className="fold-arrow" />
-              </summary>
-              <div className="step-details">
-                {group.map((entry, i) => (
-                  <div key={entry.id}>
-                    {group.length > 1 && (
-                      <b>
-                        {t("worklog.runIndex", { index: i + 1 })}
-                        {entry.elapsedMs != null &&
-                          " · " + formatElapsed(entry.elapsedMs)}
-                      </b>
-                    )}
-                    <code>{entry.name}</code>
-                    {entry.summary &&
-                      entry.summary !== entry.name &&
-                      entry.summary !== label && <p>{entry.summary}</p>}
-                    {entry.detail &&
-                      entry.detail !== entry.name &&
-                      entry.detail !== entry.summary && <p>{entry.detail}</p>}
-                  </div>
-                ))}
+            <div
+              key={item.id}
+              className="step"
+              title={ms > 0 ? formatElapsed(ms) : undefined}
+            >
+              <Icon
+                className={
+                  failed || interrupted
+                    ? "issue"
+                    : running
+                      ? "working"
+                      : "state"
+                }
+                aria-label={state}
+              />
+              <div
+                className="step-name"
+                title={[describe(item, t), ms > 0 && formatElapsed(ms)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              >
+                {command}
+                {detail && detail !== command && <div>{detail}</div>}
               </div>
-            </details>
+              <span
+                className={
+                  "step-state" + (failed || interrupted ? " issue" : "")
+                }
+              >
+                {state}
+              </span>
+            </div>
           );
         })}
       </div>

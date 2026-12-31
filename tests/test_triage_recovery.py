@@ -81,7 +81,7 @@ class TriageRecoveryTests(unittest.TestCase):
             api_key="test-key",
             base_url="http://127.0.0.1:1",
             model="test-flash",
-            triage_interval_minutes=30.0,
+            fetch_interval_minutes=30,
             failure_cooldown_minutes=5.0,
             batch_size=2,
             max_groups=100,
@@ -95,10 +95,32 @@ class TriageRecoveryTests(unittest.TestCase):
         base.update(overrides)
         return TriageConfig(**base)
 
+    def test_token_usage_includes_retried_request_without_estimated_price(self):
+        from io import BytesIO
+        now=datetime(2026,12,31,2,tzinfo=timezone.utc)
+        _seed_groups(self.db, 2, now=now)
+        cfg=self._cfg(batch_size=1, model="qwen-flash", base_url="https://dashscope.aliyuncs.com/compatible-mode/v1")
+        def reply(valid):
+            return BytesIO(json.dumps({"choices":[{"message":{"content":'{"keep":[]}' if valid else ''}}],
+                  "usage":{"prompt_tokens":90000,"prompt_tokens_details":{"cached_tokens":1000},
+                           "completion_tokens":100}}).encode())
+        with patch("core.tools.radar.triage.safe_open",side_effect=[reply(False),reply(True),reply(True)]), \
+             patch("core.tools.radar.triage.time.sleep"):
+            result=run_triage(self.db,cfg,radar_path=self.radar_path,me_path=self.me_path,no_wake=True,now=now)
+        self.assertEqual(result["batches_ok"],2)
+        self.assertEqual(result["prompt_tokens"],270000)
+        self.assertEqual(result["cached_tokens"],3000)
+        self.assertNotIn("estimated_cost_cny", result)
+        from core.tools.radar.mobile import build_mobile_snapshot
+        stats = build_mobile_snapshot(self.db, now=now)["stats"]
+        self.assertEqual(stats["tokens"], 270300)
+        self.assertEqual(stats["month_to_date"]["screening"]["cached_tokens"], 3000)
+        self.assertNotIn("cost_cny", stats)
+
     def test_failure_cooldown_exponential_backoff_and_force_bypass(self) -> None:
         t0 = datetime(2026, 12, 29, 10, 0, 0, tzinfo=timezone.utc)
         _seed_groups(self.db, 2, now=t0)
-        cfg = self._cfg(batch_size=2, triage_interval_minutes=30.0, failure_cooldown_minutes=5.0)
+        cfg = self._cfg(batch_size=2, fetch_interval_minutes=30, failure_cooldown_minutes=5.0)
 
         calls = 0
 
@@ -157,13 +179,28 @@ class TriageRecoveryTests(unittest.TestCase):
         self.assertEqual(r3["batches_failed"], 0)
         self.assertEqual(calls, 3)
 
-        # After success, regular not_due interval applies
-        r_not_due = run_triage(
+        # A successful batch never delays a later collection.
+        _seed_groups(self.db, 1, now=t0 + timedelta(minutes=20), prefix="next")
+        fresh = run_triage(
             self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
             llm_caller=fail_then_ok, no_wake=True, now=t0 + timedelta(minutes=25),
         )
-        self.assertTrue(r_not_due.get("skipped"))
-        self.assertEqual(r_not_due.get("skip_reason"), "not_due")
+        self.assertEqual(fresh["scanned_groups"], 1)
+        self.assertEqual(calls, 4)
+
+    def test_pause_between_screening_batches(self):
+        t0 = datetime(2026, 12, 29, 10, tzinfo=timezone.utc)
+        _seed_groups(self.db, 3, now=t0)
+        calls = []
+        def model(*args):
+            calls.append(1)
+            return {"parsed": {"keep": []}}
+        result = run_triage(self.db, self._cfg(batch_size=1), radar_path=self.radar_path,
+                            me_path=self.me_path, llm_caller=model, should_stop=lambda: bool(calls),
+                            now=t0)
+        self.assertEqual(result["scanned_groups"], 1)
+        self.assertEqual(len(self.db.untriaged_ids()), 2)
+        self.assertFalse(result["wake_triggered"])
 
     def test_fatal_http_aborts_run_and_applies_full_cooldown(self) -> None:
         t0 = datetime(2026, 12, 29, 10, 0, 0, tzinfo=timezone.utc)
@@ -192,7 +229,7 @@ class TriageRecoveryTests(unittest.TestCase):
             base_url=f"http://127.0.0.1:{srv.server_port}",
             batch_size=2,
             retries=2,
-            triage_interval_minutes=30.0,
+            fetch_interval_minutes=30,
             failure_cooldown_minutes=5.0,
         )
         with patch.dict(os.environ, {"YOURRADAR_ALLOW_PRIVATE_HOSTS": "1"}):
@@ -457,10 +494,10 @@ class TriageRecoveryTests(unittest.TestCase):
         second_batch_ids = set(seen_batches[1])
         self.assertEqual(first_batch_ids | second_batch_ids, set(gids))
 
-        # Run 2 (after 30m): incrementally retries ONLY the failed 2 groups
+        # Partial success must not make failed items wait the full screening interval.
         r2 = run_triage(
             self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
-            llm_caller=flaky_second_batch, no_wake=True, now=t0 + timedelta(minutes=31),
+            llm_caller=flaky_second_batch, no_wake=True, now=t0 + timedelta(minutes=6),
         )
         self.assertEqual(r2["batches_ok"], 1)
         self.assertEqual(r2["batches_failed"], 0)
@@ -543,6 +580,152 @@ class TriageRecoveryTests(unittest.TestCase):
         run_cnt = int(self.db.conn.execute("SELECT COUNT(*) FROM triage_runs").fetchone()[0])
         self.assertEqual(run_cnt, 0)
 
+    def test_automatic_screening_today_only_unlimited_and_manual_backfill(self):
+        # Beijing 2026-12-30 10:00:00 == 2026-12-30T02:00:00Z
+        # Beijing day start: 2026-12-29T16:00:00Z, end: 2026-12-30T16:00:00Z
+        now_dt = datetime(2026, 12, 30, 2, 0, 0, tzinfo=timezone.utc)
+        yesterday_iso = "2026-12-29T15:59:59Z"  # Beijing 2026-12-29 23:59:59
+        today_iso = "2026-12-29T16:00:00Z"      # Beijing 2026-12-30 00:00:00
+        with self.db.conn as c:
+            c.execute(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (1,'old','old',?,?,1)""",
+                (yesterday_iso, yesterday_iso),
+            )
+            c.executemany(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (?,?,?,?,?,?)""",
+                [(i, str(i), str(i), today_iso, today_iso, i) for i in range(2, 3203)],
+            )
+        path = self.home / "TRIAGE_CONFIG.json"
+        path.write_text('{"max_groups":12,"lookback_hours":24}', encoding="utf8")
+        cfg = TriageConfig(api_key="offline")
+        cfg.apply_json_overrides(path)
+        seen = []
+
+        def fake(_, system, user):
+            rows = json.loads(user.splitlines()[1])
+            self.assertLessEqual(len(rows), cfg.batch_size)
+            seen.extend(r["group_id"] for r in rows)
+            return {"parsed": {"keep": []}}
+
+        def run(run_cfg=cfg, at=now_dt):
+            return run_triage(
+                self.db, run_cfg, radar_path=self.radar_path, me_path=self.me_path,
+                llm_caller=fake, no_wake=True, force=True, now=at,
+            )
+
+        # Same-day Beijing groups are unlimited (3201 groups); yesterday's group #1 is excluded.
+        self.assertEqual(run()["scanned_groups"], 3201)
+        self.assertEqual(run()["scanned_groups"], 0)
+        self.assertEqual(sorted(seen), list(range(2, 3203)))
+        # Historical group #1 remains in DB untriaged.
+        self.assertEqual(self.db.get_triage_stats()["untriaged_groups"], 1)
+
+        # Updating a today group re-screens it; updating a yesterday group stays excluded from default today run.
+        with self.db.conn as c:
+            c.execute("UPDATE story_groups SET latest_seq=latest_seq+1 WHERE id=2")
+            c.execute("UPDATE story_groups SET latest_seq=latest_seq+1, last_updated_at=? WHERE id=1", (today_iso,))
+        self.assertEqual(run()["scanned_groups"], 1)
+        self.assertEqual(seen[-1], 2)
+
+        # Explicit manual lookback_hours overrides today-only and backfills historical group #1.
+        backfill_cfg = TriageConfig(api_key="offline", lookback_hours=48.0)
+        self.assertEqual(run(run_cfg=backfill_cfg)["scanned_groups"], 1)
+        self.assertEqual(seen[-1], 1)
+
+    def test_pause_resume_and_beijing_midnight_crossing(self):
+        # 2026-12-29 23:30 Beijing (15:30Z): ingest 2 groups while paused.
+        day1_t = datetime(2026, 12, 29, 15, 30, 0, tzinfo=timezone.utc)
+        g_day1 = _seed_groups(self.db, 2, now=day1_t, prefix="Day1")
+
+        # 2026-12-30 00:10 Beijing (2026-12-29 16:10Z): crossed Beijing midnight, ingest 2 new groups.
+        day2_t = datetime(2026, 12, 29, 16, 10, 0, tzinfo=timezone.utc)
+        g_all = _seed_groups(self.db, 2, now=day2_t, prefix="Day2")
+        g_day2 = [g for g in g_all if g not in g_day1]
+
+        paused_cfg = TriageConfig(api_key="offline", enabled=False)
+        skipped = run_triage(
+            self.db, paused_cfg, radar_path=self.radar_path, me_path=self.me_path,
+            llm_caller=lambda *a: {"parsed": {"keep": []}}, no_wake=True, now=day1_t,
+        )
+        self.assertTrue(skipped.get("skipped"))
+        self.assertEqual(skipped.get("skip_reason"), "paused")
+
+        # Resume on day 2: only day 2 groups are auto-triaged; day 1 remains in DB for optional manual backfill.
+        seen: list[int] = []
+
+        def spy(_cfg, _sys, user):
+            seen.extend(r["group_id"] for r in json.loads(user.splitlines()[1]))
+            return {"parsed": {"keep": []}}
+
+        resumed_cfg = TriageConfig(api_key="offline", enabled=True)
+        res = run_triage(
+            self.db, resumed_cfg, radar_path=self.radar_path, me_path=self.me_path,
+            llm_caller=spy, no_wake=True, now=day2_t,
+        )
+        self.assertEqual(res["scanned_groups"], 2)
+        self.assertEqual(sorted(seen), sorted(g_day2))
+        self.assertEqual(sorted(self.db.untriaged_ids()), sorted(g_day1))
+
+        # Manual CLI `radar triage` defaults to Beijing today (0 left), `--lookback-hours` overrides and backfills day 1.
+        import io
+        from contextlib import redirect_stdout
+        from core.tools.radar import cli
+        cfg_path = self.home / "TRIAGE_CONFIG.json"
+        cfg_path.write_text("{}", encoding="utf-8")
+        cli_seen: list[int] = []
+
+        def cli_spy(_cfg, _sys, user):
+            cli_seen.extend(r["group_id"] for r in json.loads(user.splitlines()[1]))
+            return {"parsed": {"keep": []}}
+
+        orig_run_triage = cli.run_triage
+
+        def wrapped_run_triage(*a, **kw):
+            kw["llm_caller"] = cli_spy
+            kw["now"] = day2_t
+            return orig_run_triage(*a, **kw)
+
+        with patch.object(cli, "run_triage", side_effect=wrapped_run_triage), \
+             patch.object(TriageConfig, "from_env", return_value=TriageConfig(api_key="offline", base_url="http://127.0.0.1:1", model="test")), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                cli.run_cli([
+                    "triage", "--db", str(self.db_path), "--config", str(cfg_path),
+                    "--radar", str(self.radar_path), "--me", str(self.me_path),
+                    "--force", "--no-wake", "--json",
+                ]),
+                0,
+            )
+            self.assertEqual(cli_seen, [])
+
+            self.assertEqual(
+                cli.run_cli([
+                    "triage", "--db", str(self.db_path), "--config", str(cfg_path),
+                    "--radar", str(self.radar_path), "--me", str(self.me_path),
+                    "--force", "--no-wake", "--lookback-hours", "24", "--json",
+                ]),
+                0,
+            )
+            self.assertEqual(sorted(cli_seen), sorted(g_day1))
+
+    def test_automatic_retention_prunes_expired_untriaged_history(self):
+        # Expired untriaged historical groups (before Beijing today) MUST be pruned even with protect_pending=True.
+        old_dt = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        now_dt = datetime(2026, 12, 30, 2, 0, 0, tzinfo=timezone.utc)
+        _seed_groups(self.db, 3, now=old_dt, prefix="Old")
+        recent_dt = datetime(2026, 12, 29, 10, 0, 0, tzinfo=timezone.utc)  # yesterday, within keep_days=7
+        _seed_groups(self.db, 2, now=recent_dt, prefix="Recent")
+
+        res = self.db.prune_old_items(keep_days=7, protect_pending=True, now=now_dt)
+        self.assertEqual(res["deleted_items"], 3)
+        self.assertEqual(res["deleted_groups"], 3)
+        # Recent untriaged historical items stay in DB until keep_days expires.
+        self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM items").fetchone()[0], 2)
+
     def test_backlog_exceeding_max_groups_drains_incrementally(self) -> None:
         t0 = datetime(2026, 12, 29, 10, 0, 0, tzinfo=timezone.utc)
         gids = _seed_groups(self.db, 5, now=t0)
@@ -614,6 +797,187 @@ class TriageRecoveryTests(unittest.TestCase):
             if proc.stdout:
                 proc.stdout.close()
             proc.wait(timeout=5)
+
+    def test_http_400_bisects_and_marks_single_poison_item(self):
+        from core.tools.radar.triage import _TriageFatalError
+        t0 = datetime(2026, 12, 31, 4, 0, 0, tzinfo=timezone.utc)
+        iso = "2026-12-31T03:00:00Z"
+        with self.db.conn as c:
+            c.executemany(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (?,?,?,?,?,?)""",
+                [(i, f"story-{i}", f"story-{i}", iso, iso, i) for i in range(1, 9)],
+            )
+        cfg = TriageConfig(api_key="offline", batch_size=8)
+
+        def poison_caller(_cfg, _sys, user):
+            rows = json.loads(user.splitlines()[1])
+            gids = [r["group_id"] for r in rows]
+            if 3 in gids:
+                raise _TriageFatalError("初筛接口 HTTP 400")
+            return {
+                "parsed": {
+                    "batch_summary": "ok",
+                    "keep": [{"group_id": gids[0], "bucket": "match", "priority": "normal", "reason": "ok"}],
+                },
+                "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            }
+
+        res = run_triage(
+            self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
+            llm_caller=poison_caller, no_wake=True, force=True, now=t0,
+        )
+        self.assertEqual(res["batches_failed"], 0)
+        self.assertEqual(res["scanned_groups"], 8)
+        row3 = dict(self.db.conn.execute("SELECT decision, bucket, reason FROM triage_results WHERE group_id=3").fetchone())
+        self.assertEqual(row3["decision"], "drop")
+        self.assertEqual(row3["bucket"], "blocked")
+        self.assertIn("HTTP 400", row3["reason"])
+        # Next run has 0 untriaged groups (poison item is permanently skipped)
+        self.assertEqual(self.db.get_triage_stats()["untriaged_groups"], 0)
+
+    def test_http_400_global_error_aborts_without_blocking(self):
+        from core.tools.radar.triage import _TriageFatalError
+        t0 = datetime(2026, 12, 31, 4, 0, 0, tzinfo=timezone.utc)
+        iso = "2026-12-31T03:00:00Z"
+        with self.db.conn as c:
+            c.executemany(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (?,?,?,?,?,?)""",
+                [(i, f"story-{i}", f"story-{i}", iso, iso, i) for i in range(1, 9)],
+            )
+        cfg = TriageConfig(api_key="offline", batch_size=8)
+        calls = 0
+
+        def always_400(_cfg, _sys, _user):
+            nonlocal calls
+            calls += 1
+            raise _TriageFatalError("初筛接口 HTTP 400")
+
+        res = run_triage(
+            self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
+            llm_caller=always_400, no_wake=True, force=True, now=t0,
+        )
+        self.assertEqual(res["batches_failed"], 1)
+        self.assertEqual(res["scanned_groups"], 0)
+        # Must NOT falsely mark any items as blocked on global API 400
+        self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM triage_results").fetchone()[0], 0)
+        self.assertLess(calls, 12)
+
+    def test_http_400_depth_cap_marks_remaining_slice_after_success(self):
+        from unittest.mock import patch
+        from core.tools.radar import triage as triage_mod
+        t0 = datetime(2026, 12, 31, 4, 0, 0, tzinfo=timezone.utc)
+        iso = "2026-12-31T03:00:00Z"
+        with self.db.conn as c:
+            c.executemany(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (?,?,?,?,?,?)""",
+                [(i, f"story-{i}", f"story-{i}", iso, iso, i) for i in range(1, 9)],
+            )
+        cfg = TriageConfig(api_key="offline", batch_size=8)
+
+        def second_half_400(_cfg, _sys, user):
+            rows = json.loads(user.splitlines()[1])
+            gids = [r["group_id"] for r in rows]
+            if any(g >= 5 for g in gids):
+                raise triage_mod._TriageFatalError("初筛接口 HTTP 400")
+            return {"parsed": {"batch_summary": "ok", "keep": []}, "usage": {}}
+
+        with patch.object(triage_mod, "_MAX_400_SPLIT_DEPTH", 1):
+            res = run_triage(
+                self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
+                llm_caller=second_half_400, no_wake=True, force=True, now=t0,
+            )
+        self.assertEqual(res["batches_failed"], 0)
+        self.assertEqual(res["scanned_groups"], 8)
+        blocked = self.db.conn.execute("SELECT COUNT(*) FROM triage_results WHERE bucket='blocked'").fetchone()[0]
+        self.assertEqual(blocked, 4)
+
+    def test_http_400_config_error_code_aborts_immediately_without_bisection(self):
+        from io import BytesIO
+        import urllib.error
+        from unittest.mock import patch
+        t0 = datetime(2026, 12, 31, 4, 0, 0, tzinfo=timezone.utc)
+        iso = "2026-12-31T03:00:00Z"
+        with self.db.conn as c:
+            c.executemany(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (?,?,?,?,?,?)""",
+                [(i, f"story-{i}", f"story-{i}", iso, iso, i) for i in range(1, 9)],
+            )
+        cfg = self._cfg(batch_size=8, model="qwen-flash", base_url="https://example.com/v1")
+        calls = 0
+
+        def bad_key_open(req, timeout=60):
+            nonlocal calls
+            calls += 1
+            body = json.dumps({
+                "error": {
+                    "code": "invalid_api_key",
+                    "type": "authentication_error",
+                    "message": "Incorrect API key provided",
+                }
+            }).encode("utf-8")
+            raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, BytesIO(body))
+
+        with patch("core.tools.radar.triage.safe_open", side_effect=bad_key_open):
+            res = run_triage(
+                self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
+                no_wake=True, force=True, now=t0,
+            )
+        self.assertEqual(calls, 1)
+        self.assertEqual(res["batches_failed"], 1)
+        self.assertEqual(self.db.conn.execute("SELECT COUNT(*) FROM triage_results").fetchone()[0], 0)
+        self.assertIn("[invalid_api_key]", res["errors"][0])
+        self.assertIn("Incorrect API key provided", res["errors"][0])
+
+    def test_http_400_content_filter_body_bisects_and_isolates(self):
+        from io import BytesIO
+        import urllib.error
+        from unittest.mock import patch
+        t0 = datetime(2026, 12, 31, 4, 0, 0, tzinfo=timezone.utc)
+        iso = "2026-12-31T03:00:00Z"
+        with self.db.conn as c:
+            c.executemany(
+                """INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at,latest_seq)
+                VALUES (?,?,?,?,?,?)""",
+                [(i, f"story-{i}", f"story-{i}", iso, iso, i) for i in range(1, 9)],
+            )
+        cfg = self._cfg(batch_size=8, model="qwen-flash", base_url="https://example.com/v1")
+
+        def dashscope_filter_open(req, timeout=60):
+            payload = json.loads(req.data.decode("utf-8"))
+            user_msg = payload["messages"][1]["content"]
+            rows = json.loads(user_msg.splitlines()[1])
+            if any(r["group_id"] == 3 for r in rows):
+                err_body = json.dumps({
+                    "error": {
+                        "code": "data_inspection_failed",
+                        "message": "Input data may contain inappropriate content.",
+                    }
+                }).encode("utf-8")
+                raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, BytesIO(err_body))
+            ok_body = json.dumps({
+                "choices": [{"message": {"content": json.dumps({"batch_summary": "ok", "keep": []})}}],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60},
+            }).encode("utf-8")
+            return BytesIO(ok_body)
+
+        with patch("core.tools.radar.triage.safe_open", side_effect=dashscope_filter_open):
+            res = run_triage(
+                self.db, cfg, radar_path=self.radar_path, me_path=self.me_path,
+                no_wake=True, force=True, now=t0,
+            )
+        self.assertEqual(res["batches_failed"], 0)
+        self.assertEqual(res["scanned_groups"], 8)
+        row3 = dict(self.db.conn.execute("SELECT decision, bucket FROM triage_results WHERE group_id=3").fetchone())
+        self.assertEqual(row3, {"decision": "drop", "bucket": "blocked"})
 
 
 if __name__ == "__main__":

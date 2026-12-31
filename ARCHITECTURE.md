@@ -6,7 +6,7 @@
 
 | 想改什么 | 入口 | 边界 |
 | --- | --- | --- |
-| 启动、初始化、后台采集 | `yourradar.py`、`core/settings.py` | 用户目录和源码分离 |
+| 启动、初始化、后台采集 | `rovin.py`、`core/settings.py` | 用户目录和源码分离 |
 | 订阅、入库、初筛、检索与发布 | `core/tools/radar/` | CLI、服务和定时采集复用相同的数据操作 |
 | 消息、定时和事件 | `core/runtime/jobs.py` | 队列与运行状态，不编排研究步骤 |
 | 原生 Agent | `core/harness/turn.ts`、`agents.ts` | 在工作区启动 CLI，传递会话、工具事件、审批和用量 |
@@ -17,10 +17,10 @@ Agent 使用独立上下文。OpenCode API 模式通过短时本机凭据转发�
 
 ## 文件的生命周期
 
-保持 `yourradar.py`、`YOURRADAR_HOME`、`.yourradar` 和 Android 包名的历史命名，旧用户可以继续使用原有数据。Windows 默认数据目录在当前用户的家目录，系统服务路径见安装指南。
+桌面版双击 `Rovin.cmd`，命令行使用 `rovin.py`。`start.cmd` 和 `yourradar.py` 兼容原有启动方式。保留 `YOURRADAR_HOME`、`.yourradar` 和 Android 包名的历史命名，旧用户可以继续使用原有数据。Windows 默认数据目录在当前用户的家目录，系统服务路径见安装指南。
 
-- `core/docs/`、`core/AGENTS.md`、`core/skills/` 是种子文件。初始化得到 `workspace/`，下次启动保留用户改动。更新内置 Skill 时，在 `yourradar.py` 添加上一版原文的 SHA-256 指纹（UTF-8、换行统一 LF）。只升级识别出来的旧模板。
-- `workspace/bin` 由启动器生成。Agent 在工作区调用 `radar` 和 `runtime`。开发时可以用 `python yourradar.py radar ...` 或 `python yourradar.py runtime ...` 调用同一入口。
+- `core/docs/`、`core/AGENTS.md`、`core/skills/` 是种子文件。初始化得到 `workspace/`，下次启动保留用户改动。更新内置 Skill 时，在 `rovin.py` 添加上一版原文的 SHA-256 指纹（UTF-8、换行统一 LF）。只升级识别出来的旧模板。
+- `workspace/bin` 由启动器生成。Agent 在工作区调用 `radar` 和 `runtime`。开发时可以用 `python rovin.py radar ...` 或 `python rovin.py runtime ...` 调用同一入口。
 - `radar.db` 保存新闻、修订、分组、初筛、阅读和发布结果。`runtime.db` 保存任务、队列、对话及原生会话绑定。主机的完整备份应包括两者和整个工作区。原生 CLI 登录及其外部历史可能需要单独迁移。
 - 调整 [订阅与拉取器](docs/sources.md) 或 [计划](docs/runtime.md) 通常无需改核心代码。自定义脚本留在工作区，运行权属于安装它的用户或 Agent。没有自动执行订阅内容的插件入口。
 
@@ -30,9 +30,9 @@ Agent 使用独立上下文。OpenCode API 模式通过短时本机凭据转发�
 
 ```powershell
 $env:YOURRADAR_HOME = Join-Path $env:TEMP ("rovin-test-" + [guid]::NewGuid())
-python yourradar.py init
-python yourradar.py radar sources --match BBC
-python yourradar.py runtime status
+python rovin.py init
+python rovin.py radar sources --match BBC
+python rovin.py runtime status
 python -m unittest discover -s tests
 node --test core/harness/opencode-runtime.test.ts client/desktop/update.test.cjs client/desktop/i18n.test.cjs
 ```
@@ -49,4 +49,4 @@ node --test core/harness/opencode-runtime.test.ts client/desktop/update.test.cjs
 
 ## 发布前
 
-统一桌面 package.json 与锁文件、移动 pubspec 和正式标签的语义版本。Android 还需要递增构建号并沿用签名。先备份旧环境，验证升级和恢复，再创建形如 `v1.7.0` 的 GitHub 正式发布。个人调试签名的 APK 不用于公开发布。不要提交主机数据、令牌、证书或签名配置。
+统一桌面 package.json 与锁文件、移动 pubspec 和正式标签的语义版本。Android 还需要递增构建号并沿用签名。先备份旧环境，验证升级和恢复，再创建与版本号对应的 GitHub Release（首发 `v0.1.0-beta` 标记为预发布）。个人调试签名的 APK 不用于公开发布。不要提交主机数据、令牌、证书或签名配置。

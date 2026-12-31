@@ -12,6 +12,9 @@ const Map<String, String> englishCatalog = {
   // Core tabs & scopes
   '重点': 'Highlights',
   '初筛': 'Screened',
+  '风险': 'Risk',
+  '挑战': 'Challenge',
+  '观察': 'Watch',
   '机会': 'Opportunities',
   '对话': 'Chat',
   '设置': 'Settings',
@@ -67,6 +70,11 @@ const Map<String, String> englishCatalog = {
   '{0} 小时前#one': '1 hr ago',
   '{0} 小时前#other': '{0} hrs ago',
   '昨天': 'Yesterday',
+  '选择阅读日期': 'Choose edition date',
+  '当日简报': 'Daily brief',
+  '往期重点': 'Past highlights',
+  '这一天没有发布重点': 'No highlights for this day',
+  '这一天没有新增机会': 'No new opportunities on this day',
   '{0} 天前#one': '1 day ago',
   '{0} 天前#other': '{0} days ago',
   '今天': 'Today',
@@ -109,7 +117,30 @@ const Map<String, String> englishCatalog = {
   '{0} 次失败#other': '{0} failed',
 
   // Theme & language
-  '日间白': 'Day',
+  '纸白': 'Paper',
+  '暖米': 'Sand',
+  '阅读体验': 'Reading',
+  '个人资料库': 'Personal library',
+  '系统': 'System',
+  '界面风格': 'Style',
+  '选择模型': 'Model',
+  '暂无可选模型': 'No models available',
+  '全部': 'All',
+  '命令审批': 'Command approval',
+  '逐次询问': 'Ask every time',
+  '自动审批': 'Auto-approve',
+  '自动拒绝': 'Auto-deny',
+  '自动审批会允许执行命令和修改文件，仅对本对话之后手动发送的消息生效。': 'Auto-approval allows commands and file changes for subsequent messages you send in this chat.',
+  '两分钟内未响应将自动拒绝。': 'Automatically denied after two minutes.',
+  '查看待审批操作': 'Review request',
+  '拒绝': 'Deny',
+  '允许一次': 'Allow once',
+  '允许本轮': 'Allow for this turn',
+  '执行命令': 'Run command',
+  '执行操作': 'Perform action',
+  '修改文件': 'Change files',
+  '访问网络': 'Access network',
+  '请求本轮权限': 'Request permissions for this turn',
   '炭黑': 'Dark',
   '夜间模式': 'Dark mode',
   '切换到日间模式': 'Switch to light mode',
@@ -122,14 +153,12 @@ const Map<String, String> englishCatalog = {
   '今日重点': 'Highlights',
   '我的收藏': 'Saved',
   '欢迎使用 Rovin': 'Welcome to Rovin',
-  '连接电脑上的 Rovin，随时阅读今日重点、收藏文章，或接着聊。':
-      'Connect to Rovin on your computer to read highlights, save articles, and continue chats.',
+  '连接电脑上的 Rovin，随时阅读今日重点、收藏文章，或接着聊。': 'Connect to Rovin on your computer to read highlights, save articles, and continue chats.',
   '连接主机': 'Connect host',
   '暂时无法同步': 'Unable to sync',
   '检查连接': 'Check connection',
   '今天还没有重点': 'No highlights yet',
-  '当 Agent 发现值得关注的变化，会把它们放在这里。你也可以先查看新闻库。':
-      'When your Agent spots notable developments, they will appear here. You can also browse the News Feed.',
+  '当 Agent 发现值得关注的变化，会把它们放在这里。你也可以先查看新闻库。': 'When your Agent spots notable developments, they will appear here. You can also browse the News Feed.',
   '浏览初筛新闻': 'Browse News Feed',
   '设置模型': 'Model settings',
   '今日简报': 'Daily Brief',
@@ -168,13 +197,11 @@ const Map<String, String> englishCatalog = {
   '没有匹配的来源': 'No matching sources',
   '未找到匹配新闻': 'No matching news',
   '暂无初筛新闻': 'No screened news yet',
-  '可调整关键词、范围、来源或日期后重试。':
-      'Try adjusting your keywords, scope, source, or date.',
+  '可调整关键词、范围、来源或日期后重试。': 'Try adjusting your keywords, scope, source, or date.',
   '下拉刷新同步最新新闻列表。': 'Pull down to sync the latest news.',
   '重置筛选': 'Reset filters',
   '加载更多': 'Load more',
-  '连接主机后就能查看初筛结果，也可以按日期、来源和关键词搜索原始报道。':
-      'Connect a host to browse the News Feed and search original articles by date, source, or keyword.',
+  '连接主机后就能查看初筛结果，也可以按日期、来源和关键词搜索原始报道。': 'Connect a host to browse the News Feed and search original articles by date, source, or keyword.',
   '新闻': 'News',
   '新闻详情': 'Article',
   '浏览器打开原文': 'Open original in browser',
@@ -188,15 +215,13 @@ const Map<String, String> englishCatalog = {
   '原文': 'Original',
   'RSS 摘要': 'RSS Summary',
   '正文': 'Full Text',
-  '库内暂无摘要或正文，可点击上方「读取全文」按需从服务器抓取原文，或点击右上角用浏览器打开。':
-      'No summary or body stored yet. Tap "Fetch full text" above to pull it from the server, or open it in your browser.',
+  '库内暂无摘要或正文，可点击上方「读取全文」按需从服务器抓取原文，或点击右上角用浏览器打开。': 'No summary or body stored yet. Tap "Fetch full text" above to pull it from the server, or open it in your browser.',
 
   // Opportunities tab & detail
   '当前没有未归档机会': 'No active opportunities',
   '已归档 ({0})': 'Archived ({0})',
   '查看潜在机会': 'Explore opportunities',
-  '连接后可以查看 Agent 发现的机会、依据和后续进展。':
-      'Connect a host to review opportunities, evidence, and follow-ups spotted by your Agent.',
+  '连接后可以查看 Agent 发现的机会、依据和后续进展。': 'Connect a host to review opportunities, evidence, and follow-ups spotted by your Agent.',
   '还没有新机会': 'No opportunities yet',
   '无法同步机会': 'Unable to sync opportunities',
   '有了值得跟进的线索，你可以在这里回顾进展。':
@@ -206,8 +231,7 @@ const Map<String, String> englishCatalog = {
   '核心判断': 'Thesis',
   '反证路径': 'Counter-thesis',
   '验证路径': 'How to verify',
-  '关联情报 #{0}（不在近 30 天精选列表中）':
-      'Linked story #{0} (outside the last 30 days of highlights)',
+  '关联情报 #{0}（不在本期重点中）': 'Linked story #{0} (not in this edition)',
 
   // Opportunity statuses
   '观察中': 'Watching',
@@ -232,18 +256,15 @@ const Map<String, String> englishCatalog = {
   '宽行': 'Wide',
   '适中': 'Medium',
   '窄行': 'Narrow',
-  '早上 7 点，第一班渡轮从码头出发。过了海峡，船上的人陆续收起报纸。':
-      'At 7 a.m., the first ferry left the pier. Across the strait, passengers folded their morning papers.',
+  '早上 7 点，第一班渡轮从码头出发。过了海峡，船上的人陆续收起报纸。': 'At 7 a.m., the first ferry left the pier. Across the strait, passengers folded their morning papers.',
 
   // Personal / Profile / Providers
   '选择服务商': 'Choose provider',
-  '只填入 API 地址，初筛和 Agent 模型由你选择。':
-      'Only fills in the API endpoint; you choose the screening and Agent models.',
+  '只填入 API 地址，初筛和 Agent 模型由你选择。': 'Only fills in the API endpoint; you choose the screening and Agent models.',
   '关于我': 'About Me',
   '个人背景与阅读偏好': 'Background & reading preferences',
   '让 Rovin 更了解你': 'Help Rovin know you better',
-  '你正在做什么，最近关心什么？也可以告诉 Rovin 哪些消息不用再看。':
-      'What are you working on or following lately? You can also tell Rovin what to skip.',
+  '你正在做什么，最近关心什么？也可以告诉 Rovin 哪些消息不用再看。': 'What are you working on or following lately? You can also tell Rovin what to skip.',
   '我最近在关注…': 'Lately I have been following…',
   '已保存到当前主机': 'Saved to current host',
   '放弃未保存的修改？': 'Discard unsaved changes?',
@@ -261,26 +282,22 @@ const Map<String, String> englishCatalog = {
   '下一页': 'Next page',
   '抓取': 'Fetched',
   '精选 / 仅初筛 / 其余抓取': 'Featured / Screened / Other fetched',
-  '按事件组统计  ·  精选 / 仅初筛 / 其余抓取':
-      'By story group · Featured / Screened / Other',
-  '待审阅（初筛未审）': 'Pending screening',
-  '待二筛（凑批）': 'Queued for digest',
-  '初筛模型 费用与运行': 'Screening Model Usage & Cost',
-  '当日费用（估算）': 'Est. daily cost',
-  '暂无估算': 'N/A',
-  '输入 Token': 'Input tokens',
-  '输出 Token': 'Output tokens',
-  '缓存命中': 'Cached tokens',
-  '运行批次': 'Batches',
-  '成功 {0}': '{0} ok',
-  '失败 {0}': '{0} failed',
+  '按事件组统计  ·  精选 / 仅初筛 / 其余抓取': 'By story group · Featured / Screened / Other',
+  'Token 用量': 'Token usage',
+  '当日': 'Day',
+  '本月累计': 'Month to date',
+  '初筛 {0} 组': '{0} groups screened',
+  '成功 {0} 批': '{0} batches OK',
+  '失败 {0} 批': '{0} failed',
+  '自动研究': 'Research',
+  '用户对话': 'Chat',
   'RSS 来源 ({0})': 'RSS Sources ({0})',
   '按贡献量': 'By count',
   '按贡献率': 'By rate',
   '尚未连接情报服务': 'Not connected to a host',
   '前往配置': 'Configure host',
   '暂无 {0} 统计数据': 'No activity for {0}',
-  '下拉刷新获取当日筛选与费用统计。': 'Pull down to load screening and usage stats.',
+  '下拉刷新获取当日初筛与用量统计。': 'Pull down to load screening and usage stats.',
   '精选率 {0}%': 'Featured {0}%',
   '精选率 —': 'Featured —',
   '暂无抓取记录': 'No fetch history yet',
@@ -288,10 +305,19 @@ const Map<String, String> englishCatalog = {
   '抓取 {0}': 'Fetched {0}',
   '初筛 {0}': 'Screened {0}',
   '精选 {0}': 'Featured {0}',
-  '待审 {0}': 'Pending {0}',
 
   // Settings: hosts & models
   '主机连接': 'Hosts',
+  '等待主机返回正文超时，请稍后重新打开文章或查看原文。': 'Timed out waiting for the article. Reopen it later or visit the original.',
+  '主机访问原文网站超时，请稍后重试或打开原文。':
+      'The source website timed out. Try again later or open the original.',
+  '未能从原文网页提取到正文（可能受付费墙、JS 渲染或反爬限制）': 'Could not extract the article. The site may require a subscription or JavaScript, or block automated access.',
+  '无法连接电脑上的 Rovin，请确认电脑已开启手机共享，且两端已连接 Tailscale。': 'Cannot reach Rovin. Check mobile sharing on your computer and Tailscale on both devices.',
+  '主机响应超时，请检查电脑上的手机共享和 Tailscale 连接。':
+      'Host timed out. Check mobile sharing and Tailscale on your computer.',
+  '当前主机': 'Current host',
+  '其他主机': 'Other hosts',
+  '手动连接': 'Manual connection',
   '主机管理': 'Hosts',
   '模型设置': 'Model Settings',
   '初筛与对话': 'Screening & Chat',
@@ -299,20 +325,24 @@ const Map<String, String> englishCatalog = {
   '同步失败': 'Sync failed',
   '扫码连接': 'Scan QR',
   '粘贴邀请': 'Paste invite',
-  '在电脑上打开「设置 → 主机连接」，扫码或粘贴邀请即可连接。':
-      'Open "Settings → Hosts" on your computer, then scan the QR code or paste the invite.',
+  '在电脑上打开「设置 → 主机连接」，扫码或粘贴邀请即可连接。': 'Open "Settings → Hosts" on your computer, then scan the QR code or paste the invite.',
   '移除主机': 'Remove host',
   '添加主机': 'Add host',
-  '填写局域网或 Tailscale 的 HTTPS 地址，以及主机启动时显示的访问令牌。':
-      'Enter the LAN or Tailscale HTTPS address and the access token shown on your host.',
+  '填写局域网或 Tailscale 的 HTTPS 地址，以及主机启动时显示的访问令牌。': 'Enter the LAN or Tailscale HTTPS address and the access token shown on your host.',
   '服务地址': 'Server URL',
   '访问令牌': 'Access token',
   '粘贴主机令牌': 'Paste host token',
   '断开连接': 'Disconnect',
   '重新连接': 'Reconnect',
+  '连接中…': 'Connecting…',
+  '实际初筛（含补筛）': 'Screened incl. backlog',
+  '检查主机实例': 'Check host instance',
+  '通过 OpenCode 使用此 API。': 'Uses this API through OpenCode.',
+  '两项可选不同服务商，也可以使用同一模型。':
+      'Choose independent providers or use the same model for both.',
+  '请先更新电脑端，再保存独立模型设置。': 'Update the host before saving separate connections.',
   '验证并连接': 'Verify & connect',
-  '连接后可分别选择初筛模型和 Agent 模型。两者可以共用一个 API 地址和密钥。':
-      'After connecting, choose separate screening and Agent models. Both can share one API endpoint and key.',
+  '连接后可分别选择初筛模型和 Agent 模型。两者可以共用一个 API 地址和密钥。': 'After connecting, choose separate screening and Agent models. Both can share one API endpoint and key.',
   '重新加载配置': 'Reload settings',
   '共享 API 连接': 'Shared API Connection',
   '密钥已保存': 'Key saved',
@@ -322,34 +352,27 @@ const Map<String, String> englishCatalog = {
   '由主机管理': 'Managed by host',
   '已保存 · 留空沿用': 'Saved · Leave blank to keep',
   '输入密钥': 'Enter API key',
-  '初筛和 API 模式的 Agent 共用这组凭据。更换地址时请重新输入密钥。':
-      'Shared by screening and API-mode Agent. Re-enter the key if you change the URL.',
   '将于保存后移除密钥 · 撤销': 'Key will be removed on save · Undo',
   '移除密钥': 'Remove key',
-  '初筛模型': 'Screening model',
+  '初筛/翻译模型': 'Screening / translation model',
+  '使用初筛/翻译模型翻译正文':
+      'Translate the article using the screening / translation model',
+  '复制消息': 'Copy message',
   '对话模型': 'Chat model',
   '选择模型或输入 ID': 'Pick a model or enter ID',
-  '用于批量筛选新闻和翻译。留空时仅采集。':
+  '初筛和新闻翻译共用此模型。留空时仅采集。':
       'Used for batch screening and translation. Leave blank to fetch only.',
   '研究与对话': 'Research & Chat',
   'Agent 接入方式': 'Agent runtime',
-  '使用共享 API 连接': 'Uses the shared API connection',
   '使用主机上的 CLI 登录': 'Uses the CLI login on your host',
   'Agent 模型': 'Agent model',
   '选择模型或填 provider/model': 'Pick a model or enter provider/model',
-  '请为初筛和 Agent 选择不同的模型。':
-      'Please choose different models for screening and Agent.',
-  '使用上方共享连接，通过 OpenCode 运行。':
-      'Runs via OpenCode using the shared connection above.',
-  '使用主机上的原生登录。留空时暂停 Agent 执行。':
-      'Uses the native CLI login on your host. Leave blank to pause Agent runs.',
-  '模型重复': 'Duplicate models',
+  '使用主机上的原生登录。留空时暂停 Agent 执行。': 'Uses the native CLI login on your host. Leave blank to pause Agent runs.',
   '有未保存的更改': 'Unsaved changes',
   '设置已同步': 'Settings synced',
   '保存设置': 'Save settings',
   '搜索模型': 'Search models',
   '没有匹配的模型': 'No matching models',
-  '另一模型已使用': 'Already used by the other role',
   '移除已保存的连接？': 'Remove saved host?',
   '再次连接 {0} 时需要重新输入令牌。':
       'You will need to re-enter the token to connect to {0} again.',
@@ -367,8 +390,7 @@ const Map<String, String> englishCatalog = {
   '当前版本 v{0}': 'Current v{0}',
   '发布于 {0}': 'Published {0}',
   '该版本暂无更新日志说明。': 'No release notes provided for this version.',
-  '将通过系统浏览器前往 GitHub 官方发布页下载，应用不会自动执行下载代码。':
-      'Downloads open in your system browser via official GitHub Releases. The app never executes downloaded code automatically.',
+  '将通过系统浏览器前往 GitHub 官方发布页下载，应用不会自动执行下载代码。': 'Downloads open in your system browser via official GitHub Releases. The app never executes downloaded code automatically.',
   '忽略此版本': 'Ignore version',
   '发布页': 'Release page',
   '前往下载': 'Download',
@@ -436,6 +458,49 @@ const Map<String, String> englishCatalog = {
   '完成': 'Done',
   '失败': 'Failed',
 
+  // Chat threads & usage details
+  '新会话': 'New Chat',
+  '新建会话': 'New chat',
+  '主会话': 'Main Chat',
+  '历史会话': 'Chat history',
+  '会话列表': 'Chats',
+  '会话操作': 'Chat options',
+  '会话名称': 'Chat name',
+  '重命名': 'Rename',
+  '重命名会话': 'Rename chat',
+  '删除会话': 'Delete chat',
+  '设为主会话': 'Set as main chat',
+  '主会话 · 接收自动唤醒': 'Main · Receives auto wake-ups',
+  '自动唤醒记录': 'Auto wake-up log',
+  '主会话 · 自动唤醒记录': 'Main · Auto wake-up log',
+  '已设为主会话，后续唤醒将在这里显示': 'Set as main chat. Future wake-ups will appear here.',
+  '会话已移至最近删除': 'Moved to recently deleted',
+  '最近删除': 'Recently deleted',
+  '最近删除 · {0}': 'Recently deleted · {0}',
+  '恢复会话': 'Restore chat',
+  '永久删除': 'Delete permanently',
+  '永久删除这段记录？': 'Permanently delete this chat?',
+  '永久删除后将无法恢复，该会话的所有记录与上下文也会清除。': 'This cannot be undone. All messages and context in this chat will be removed.',
+  '搜索会话': 'Search chats',
+  '没有匹配的会话': 'No matching chats',
+  '草稿：{0}': 'Draft: {0}',
+  '耗时 {0}': 'Elapsed {0}',
+  '用量明细': 'Usage details',
+  '总消耗': 'Total',
+  '输入': 'Input',
+  '输出': 'Output',
+  '命中缓存': 'Cache hit',
+  '未命中缓存': 'Cache miss',
+  '线程累计': 'Thread total',
+  '估算': 'Est.',
+  '复制回复': 'Copy reply',
+  '已复制': 'Copied',
+  '请先把其他会话设为主会话': 'Set another chat as main first.',
+  '请先停止正在处理的会话': 'Stop the active turn before deleting.',
+  '名称应为 1 到 80 个字符': 'Name must be between 1 and 80 characters.',
+  '会话不在最近删除中': 'Chat is not in recently deleted.',
+  '会话已删除，请先恢复': 'Chat is deleted. Restore it first.',
+
   // Parameterized error/status templates
   'error.redirect_missing':
       'Server returned a redirect without a target URL (HTTP {0}).',
@@ -454,20 +519,18 @@ const Map<String, String> englishCatalog = {
 
   // Stable domain / network / platform error & status messages
   '请输入情报服务地址': 'Please enter the server URL.',
-  '服务地址格式无效，请输入完整的 https://... 或本机回环 http://127.0.0.1:...':
-      'Invalid server URL. Enter a full https://... or local http://127.0.0.1:... address.',
+  '服务地址格式无效，请输入完整的 https://... 或本机回环 http://127.0.0.1:...': 'Invalid server URL. Enter a full https://... or local http://127.0.0.1:... address.',
   '服务地址不允许包含用户名或密码': 'Server URL cannot contain a username or password.',
-  '服务地址不需要包含查询参数或锚点': 'Server URL cannot contain query parameters or fragments.',
-  '出于安全限制，仅允许 HTTPS 或本机回环 HTTP（127.0.0.1 / localhost / ::1）':
-      'For security, only HTTPS or loopback HTTP (127.0.0.1 / localhost / ::1) is allowed.',
+  '服务地址不需要包含查询参数或锚点':
+      'Server URL cannot contain query parameters or fragments.',
+  '出于安全限制，仅允许 HTTPS 或本机回环 HTTP（127.0.0.1 / localhost / ::1）': 'For security, only HTTPS or loopback HTTP (127.0.0.1 / localhost / ::1) is allowed.',
   '仅支持 https:// 或本机回环 http:// 协议':
       'Only https:// or local loopback http:// URLs are supported.',
   '日期格式无效，应为 YYYY-MM-DD': 'Invalid date format. Expected YYYY-MM-DD.',
   '新闻编号无效': 'Invalid article ID.',
   '未找到情报接口 /v1/mobile（HTTP 404）':
       'Intelligence endpoint /v1/mobile not found (HTTP 404).',
-  '此地址没有返回 Rovin 情报，请检查主机地址':
-      'This URL did not return Rovin intelligence data. Check the host address.',
+  '此地址没有返回 Rovin 情报，请检查主机地址': 'This URL did not return Rovin intelligence data. Check the host address.',
   '服务端暂未提供 /v1/news 接口（HTTP 404）':
       'Server does not support /v1/news yet (HTTP 404).',
   '未找到该条新闻详情（HTTP 404）': 'Article details not found (HTTP 404).',
@@ -484,19 +547,16 @@ const Map<String, String> englishCatalog = {
   '请求未能完成': 'Request could not be completed.',
   '连接情报服务超时，请检查网络或服务状态':
       'Connection timed out. Check your network and host status.',
-  '无法连接到情报服务，请检查地址与网络':
-      'Unable to reach the host. Check the URL and network.',
+  '无法连接到情报服务，请检查地址与网络': 'Unable to reach the host. Check the URL and network.',
   'HTTPS 证书校验失败，请检查服务证书':
       'HTTPS certificate verification failed. Check the server certificate.',
-  '无法解析情报服务返回的 JSON 数据':
-      'Failed to parse JSON returned by the server.',
+  '无法解析情报服务返回的 JSON 数据': 'Failed to parse JSON returned by the server.',
   '拉取情报失败，请稍后重试': 'Failed to fetch data. Please try again later.',
   '正在切换主机，请稍后重试': 'Switching hosts. Please try again shortly.',
   '尚未配置情报服务': 'Host is not configured yet.',
   '请先连接主机': 'Please connect a host first.',
   '连接已失效，请重新连接': 'Connection expired. Please reconnect.',
-  '连接失败，请检查主机地址和服务状态':
-      'Connection failed. Check the host address and status.',
+  '连接失败，请检查主机地址和服务状态': 'Connection failed. Check the host address and status.',
   '检查过于频繁，请稍后再试': 'Checked too recently. Please try again later.',
   'GitHub 接口请求受限，请稍后再试': 'GitHub API rate limit reached. Try again later.',
   '当前离线或无法连接 GitHub': 'Offline or unable to reach GitHub.',
@@ -505,20 +565,21 @@ const Map<String, String> englishCatalog = {
       'Incomplete settings from host. Check the host version and reload.',
   '服务商未返回模型，请手动输入模型 ID':
       'Provider returned no models. Enter the model ID manually.',
-  '请为初筛和 Agent 选择不同的模型':
-      'Please choose different models for screening and Agent.',
+  '更换地址后请重新输入密钥': 'Enter a new API key after changing the endpoint.',
+  '共享连接已由主机环境变量管理。':
+      'Shared connection is managed by host environment variables.',
+  '请先填写共享 API 地址。': 'Enter the shared API endpoint first.',
+  '请先填写 API 地址和密钥。': 'Enter the API endpoint and key first.',
+  '不能同时保存和移除密钥。': 'Cannot save and remove the API key at the same time.',
   '已保存。新设置从下一轮生效。': 'Saved. Changes take effect on the next run.',
   '无法拍码': 'Unable to scan QR code.',
-  '请使用电脑「主机连接」生成的邀请':
-      'Use an invite generated in "Hosts" on your computer.',
+  '请使用电脑「主机连接」生成的邀请': 'Use an invite generated in "Hosts" on your computer.',
   '邀请已失效，请重新生成': 'Invite expired. Please generate a new one.',
-  '连接失败，请确认两台设备均在线且已登录 Tailscale':
-      'Connection failed. Ensure both devices are online and signed into Tailscale.',
+  '连接失败，请确认两台设备均在线且已登录 Tailscale': 'Connection failed. Ensure both devices are online and signed into Tailscale.',
   '已连接主机': 'Connected to host.',
   '已连接，本次关闭后需重新连接': 'Connected for this session only.',
   '无法访问本机加密令牌存储': 'Unable to access encrypted device storage.',
   '请先完成拍码': 'Finish the current QR scan first.',
   '相机不可用，请粘贴邀请': 'Camera unavailable. Paste the invite instead.',
-  '请让二维码占据画面中央，再拍一次':
-      'Center the QR code in frame and try scanning again.',
+  '请让二维码占据画面中央，再拍一次': 'Center the QR code in frame and try scanning again.',
 };

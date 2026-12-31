@@ -62,24 +62,11 @@ String formatIntComma(int value) {
   return neg ? '-$s' : s;
 }
 
-String formatCny(double value) {
-  if (!value.isFinite || value == 0) return '¥0.00';
-  if (value.abs() < 1) return '¥${value.toStringAsFixed(4)}';
-  return '¥${value.toStringAsFixed(2)}';
-}
-
 int _readInt(Object? raw) {
   if (raw is int) return raw;
   if (raw is num) return raw.toInt();
   if (raw is String) return int.tryParse(raw.trim()) ?? 0;
   return 0;
-}
-
-double _readDouble(Object? raw) {
-  if (raw is double) return raw;
-  if (raw is num) return raw.toDouble();
-  if (raw is String) return double.tryParse(raw.trim()) ?? 0.0;
-  return 0.0;
 }
 
 String _readString(Object? raw) => raw == null ? '' : raw.toString();
@@ -336,10 +323,10 @@ class MobileStats {
     required this.kept,
     required this.selected,
     required this.pending,
-    required this.costCny,
     required this.promptTokens,
     required this.completionTokens,
     required this.cachedTokens,
+    this.scannedGroups,
     required this.batchesOk,
     required this.batchesFailed,
     required this.sources,
@@ -349,7 +336,8 @@ class MobileStats {
     this.selectedGroups,
     this.selectedKeptGroups,
     this.pendingGroups,
-    this.undigestedKept,
+    this.research = const {},
+    this.monthToDate = const {},
   }) : selectedKept = selectedKept ?? (selected < kept ? selected : kept);
 
   static const empty = MobileStats(
@@ -358,7 +346,6 @@ class MobileStats {
     selected: 0,
     selectedKept: 0,
     pending: 0,
-    costCny: 0.0,
     promptTokens: 0,
     completionTokens: 0,
     cachedTokens: 0,
@@ -377,11 +364,12 @@ class MobileStats {
   final int? selectedGroups;
   final int? selectedKeptGroups;
   final int? pendingGroups;
-  final int? undigestedKept;
-  final double costCny;
+  final Map<String, dynamic> research;
+  final Map<String, dynamic> monthToDate;
   final int promptTokens;
   final int completionTokens;
   final int cachedTokens;
+  final int? scannedGroups;
   final int batchesOk;
   final int batchesFailed;
   final List<MobileSourceStat> sources;
@@ -405,11 +393,12 @@ class MobileStats {
     if (selectedGroups != null) 'selected_groups': selectedGroups,
     if (selectedKeptGroups != null) 'selected_kept_groups': selectedKeptGroups,
     if (pendingGroups != null) 'pending_groups': pendingGroups,
-    if (undigestedKept != null) 'undigested_kept': undigestedKept,
-    'cost_cny': costCny,
+    'research': research,
+    'month_to_date': monthToDate,
     'prompt_tokens': promptTokens,
     'completion_tokens': completionTokens,
     'cached_tokens': cachedTokens,
+    'scanned_groups': scannedGroups,
     'batches_ok': batchesOk,
     'batches_failed': batchesFailed,
     'sources': sources.map((e) => e.toJson()).toList(),
@@ -442,13 +431,16 @@ class MobileStats {
       pendingGroups: json.containsKey('pending_groups')
           ? _readInt(json['pending_groups'])
           : null,
-      undigestedKept: json.containsKey('undigested_kept')
-          ? _readInt(json['undigested_kept'])
-          : null,
-      costCny: _readDouble(json['cost_cny']),
+      research: json['research'] is Map<String, dynamic>
+          ? json['research']
+          : const {},
+      monthToDate: json['month_to_date'] is Map<String, dynamic>
+          ? json['month_to_date']
+          : const {},
       promptTokens: _readInt(json['prompt_tokens']),
       completionTokens: _readInt(json['completion_tokens']),
       cachedTokens: _readInt(json['cached_tokens']),
+      scannedGroups: (json['scanned_groups'] as num?)?.toInt(),
       batchesOk: _readInt(json['batches_ok']),
       batchesFailed: _readInt(json['batches_failed']),
       sources: (json['sources'] as List? ?? const [])
@@ -671,6 +663,7 @@ class MobileNewsListItem {
     required this.category,
     required this.publishedAt,
     required this.selected,
+    this.summary = '',
     this.priority,
   });
 
@@ -683,6 +676,7 @@ class MobileNewsListItem {
   final String category;
   final String publishedAt;
   final bool selected;
+  final String summary;
   final NewsPriority? priority;
 
   String get displayTitle => titleZh.trim().isNotEmpty ? titleZh.trim() : title;
@@ -705,6 +699,7 @@ class MobileNewsListItem {
         category: _readString(json['category']).trim(),
         publishedAt: _readString(json['published_at']).trim(),
         selected: json['selected'] == true,
+        summary: _readString(json['summary']).trim(),
         priority: NewsPriority.tryParse(_readString(json['priority'])),
       );
 }
@@ -736,6 +731,37 @@ class MobileNewsPage {
   final bool hasMore;
   final List<MobileNewsListItem> items;
   final List<MobileNewsSourceOption> sources;
+
+  Map<String, dynamic> toJson() => {
+    'scope': scope.apiValue,
+    'q': q,
+    'date': date,
+    'source': source,
+    'priority': priority?.apiValue,
+    'total': total,
+    'limit': limit,
+    'offset': offset,
+    'has_more': hasMore,
+    'sources': [
+      for (final s in sources) {'id': s.id, 'name': s.name},
+    ],
+    'items': [
+      for (final i in items)
+        {
+          'id': i.id,
+          'title': i.title,
+          'title_zh': i.titleZh,
+          'summary': i.summary,
+          'source_id': i.sourceId,
+          'source_name': i.sourceName,
+          'source_count': i.sourceCount,
+          'category': i.category,
+          'published_at': i.publishedAt,
+          'selected': i.selected,
+          'priority': i.priority?.apiValue,
+        },
+    ],
+  };
 
   factory MobileNewsPage.fromJson(Map<String, dynamic> json) => MobileNewsPage(
     scope: NewsScope.fromApi(_readString(json['scope'])),
@@ -857,4 +883,199 @@ class MobileNewsDetail {
             .map(MobileNewsDetailSource.fromJson)
             .toList(),
       );
+}
+
+String formatCompactTokens(int value) {
+  final n = value < 0 ? 0 : value;
+  if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(2)}M';
+  if (n >= 1000) return '${(n / 1000).toStringAsFixed(1)}k';
+  return '$n';
+}
+
+String formatElapsedMs(int ms, {bool english = false}) {
+  if (ms <= 0) return english ? '0s' : '0秒';
+  if (ms < 1000) {
+    final sec = (ms / 1000).toStringAsFixed(1);
+    return english ? '${sec}s' : '$sec秒';
+  }
+  final totalSec = ms / 1000.0;
+  if (totalSec < 60) {
+    final sec = totalSec < 10
+        ? totalSec.toStringAsFixed(1)
+        : totalSec.round().toString();
+    return english ? '${sec}s' : '$sec秒';
+  }
+  final wholeSec = totalSec.round();
+  final mins = wholeSec ~/ 60;
+  final secs = wholeSec % 60;
+  if (mins < 60) {
+    if (secs == 0) return english ? '${mins}m' : '$mins分';
+    return english ? '${mins}m ${secs}s' : '$mins分$secs秒';
+  }
+  final hours = mins ~/ 60;
+  final remMins = mins % 60;
+  return english ? '${hours}h ${remMins}m' : '$hours小时$remMins分';
+}
+
+String formatTurnStartedTime(int epochMs, {DateTime? now}) {
+  if (epochMs <= 0) return '';
+  final bj = DateTime.fromMillisecondsSinceEpoch(
+    epochMs,
+    isUtc: true,
+  ).add(const Duration(hours: 8));
+  final ref = beijingNow(now);
+  final hh = bj.hour.toString().padLeft(2, '0');
+  final mi = bj.minute.toString().padLeft(2, '0');
+  if (bj.year == ref.year && bj.month == ref.month && bj.day == ref.day) {
+    return '$hh:$mi';
+  }
+  final mm = bj.month.toString().padLeft(2, '0');
+  final dd = bj.day.toString().padLeft(2, '0');
+  if (bj.year == ref.year) {
+    return '$mm-$dd $hh:$mi';
+  }
+  return '${bj.year}-$mm-$dd $hh:$mi';
+}
+
+@immutable
+class ChatThreadEntry {
+  const ChatThreadEntry({
+    required this.thread,
+    required this.title,
+    this.named = false,
+    this.deletedAt,
+  });
+
+  final String thread;
+  final String title;
+  final bool named;
+  final double? deletedAt;
+
+  String displayLabel({
+    required String mainId,
+    required String mainLabel,
+    required String newLabel,
+  }) {
+    if (thread == mainId && !named && mainId == 'main') return mainLabel;
+    if (named && title.trim().isNotEmpty) return title.trim();
+    final cleaned = title
+        .replaceFirst(RegExp(r'^\[(?:新闻 #|机会 )\d+ · '), '')
+        .split(RegExp(r'，可用 radar read |\n\n附件'))
+        .first
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return cleaned.isNotEmpty ? cleaned : newLabel;
+  }
+
+  factory ChatThreadEntry.fromJson(Map<String, dynamic> json) {
+    final rawNamed = json['named'];
+    final rawDeleted = json['deleted'];
+    return ChatThreadEntry(
+      thread: _readString(json['thread']).trim(),
+      title: _readString(json['title']),
+      named: rawNamed == true || rawNamed == 1,
+      deletedAt: rawDeleted is num ? rawDeleted.toDouble() : null,
+    );
+  }
+}
+
+@immutable
+class ChatThreadDirectory {
+  const ChatThreadDirectory({
+    this.main = 'main',
+    this.threads = const [],
+    this.deleted = const [],
+  });
+
+  static const empty = ChatThreadDirectory();
+
+  final String main;
+  final List<ChatThreadEntry> threads;
+  final List<ChatThreadEntry> deleted;
+
+  factory ChatThreadDirectory.fromJson(Map<String, dynamic> json) {
+    final mainId = _readString(json['main']).trim();
+    return ChatThreadDirectory(
+      main: mainId.isEmpty ? 'main' : mainId,
+      threads: (json['threads'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => ChatThreadEntry.fromJson(Map<String, dynamic>.from(e)))
+          .where((e) => e.thread.isNotEmpty)
+          .toList(),
+      deleted: (json['deleted'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => ChatThreadEntry.fromJson(Map<String, dynamic>.from(e)))
+          .where((e) => e.thread.isNotEmpty)
+          .toList(),
+    );
+  }
+}
+
+@immutable
+class ChatTurnUsage {
+  const ChatTurnUsage({
+    required this.promptTokens,
+    required this.completionTokens,
+    required this.cachedTokens,
+    required this.totalTokens,
+    this.separateCache = false,
+    this.estimated = false,
+    this.threadTotal = false,
+  });
+
+  final int promptTokens;
+  final int completionTokens;
+  final int cachedTokens;
+  final int totalTokens;
+  final bool separateCache;
+  final bool estimated;
+  final bool threadTotal;
+
+  int get cacheHitTokens => cachedTokens < 0 ? 0 : cachedTokens;
+
+  int get cacheMissTokens {
+    final safePrompt = promptTokens < 0 ? 0 : promptTokens;
+    if (separateCache) return safePrompt;
+    return (safePrompt - cacheHitTokens).clamp(0, safePrompt);
+  }
+
+  int get inputTokens => separateCache
+      ? cacheMissTokens + cacheHitTokens
+      : (promptTokens < 0 ? 0 : promptTokens);
+
+  int get outputTokens => completionTokens < 0 ? 0 : completionTokens;
+
+  int get effectiveTotalTokens =>
+      totalTokens > 0 ? totalTokens : inputTokens + outputTokens;
+
+  bool get hasTokens =>
+      effectiveTotalTokens > 0 ||
+      inputTokens > 0 ||
+      outputTokens > 0 ||
+      cacheHitTokens > 0;
+
+  static ChatTurnUsage? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final prompt = _readInt(map['promptTokens'] ?? map['prompt_tokens']);
+    final completion = _readInt(
+      map['completionTokens'] ?? map['completion_tokens'],
+    );
+    final cached = _readInt(map['cachedTokens'] ?? map['cached_tokens']);
+    final total = _readInt(map['totalTokens'] ?? map['total_tokens']);
+    final separateCache = map['separateCache'] == true;
+    final estimated = map['estimated'] == true;
+    final threadTotal = map['threadTotal'] == true;
+    final usage = ChatTurnUsage(
+      promptTokens: prompt,
+      completionTokens: completion,
+      cachedTokens: cached,
+      totalTokens: total,
+      separateCache: separateCache,
+      estimated: estimated,
+      threadTotal: threadTotal,
+    );
+    if (!usage.hasTokens) return null;
+    return usage;
+  }
 }

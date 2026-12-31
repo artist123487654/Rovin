@@ -23,7 +23,7 @@ class WakeTests(unittest.TestCase):
         self.addCleanup(self.start.stop)
         self.path = self.home / "radar.db"
         jobs.signal_radar()
-        self.row = jobs.history()[0]
+        self.row = jobs.history(jobs.AUTOMATION)[0]
         self.row["activity"] = '{"review":"auto"}'
 
     def execute(self, *events, code=0):
@@ -36,6 +36,7 @@ class WakeTests(unittest.TestCase):
             result = jobs.execute(self.row, dict(engine="api", agent="offline", endpoint="", key=""))
             self.request, *self.answers = map(json.loads, proc.stdin.getvalue().splitlines())
             ask.assert_not_called()
+            self.assertEqual(self.request["ephemeral"], self.row["source"] != "user")
             if self.row["source"] != "user":
                 self.assertFalse(self.request["review"])
             return result
@@ -71,13 +72,20 @@ class WakeTests(unittest.TestCase):
         status, reply = self.execute({"blocked":True}, {"done":True})
         self.assertEqual(status, "failed")
         self.assertIn("已拒绝", reply)
-        self.assertTrue(jobs.history()[0]["activity"]["blocked"])
+        self.assertTrue(jobs.history(jobs.AUTOMATION)[0]["activity"]["blocked"])
         denial = "本次需要额外授权的操作已拒绝。"
         status, reply = self.execute({"blocked":True}, {"text":denial}, {"done":True})
         self.assertEqual(status, "failed")
         self.assertEqual(reply.count(denial), 1)
 
     def test_queue_persists_denial(self):
+        with closing(IntelligenceDB(self.path)) as radar, radar.conn as db:
+            db.execute("""INSERT INTO story_groups
+                (id,canonical_title,norm_title,first_seen_at,last_updated_at)
+                VALUES(1,'news','news','','')""")
+            db.execute("""INSERT INTO triage_results
+                (group_id,last_triaged_seq,decision,triaged_at,consumed_at)
+                VALUES(1,1,'keep','','')""")
         stop = Mock()
         stop.wait.side_effect = [False, True]
         cfg = dict(engine="opencode", agent="offline", endpoint="")
@@ -86,7 +94,7 @@ class WakeTests(unittest.TestCase):
             proc.stdout = ['{"blocked":true}', '{"done":true}']
             proc.wait.return_value = 0
             jobs.run(stop)
-        turn, = jobs.history()
+        turn, = jobs.history(jobs.AUTOMATION)
         self.assertEqual(turn["status"], "failed")
         self.assertIn("已拒绝", turn["reply"])
         self.assertTrue(turn["activity"]["blocked"])
@@ -110,7 +118,7 @@ class WakeTests(unittest.TestCase):
         for source in ("event","wake/-1","wake/5","radar"):
             self.row["source"] = source
             self.assertEqual(self.execute({"text":"  "}, {"done":True})[0], "failed")
-            self.assertEqual("候选预览" in self.request["text"], source == "radar")
+            self.assertEqual("候选预览" in self.request["text"], source in ("radar","wake/-1"))
         self.assertEqual(self.execute({"error":"error"}, {"done":True})[0], "failed")
         self.assertEqual(self.execute({"text":"partial"}, {"done":True}, code=1)[0], "failed")
         with patch.object(jobs.stop_turn, "is_set", return_value=True):

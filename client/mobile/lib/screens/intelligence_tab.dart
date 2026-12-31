@@ -7,7 +7,9 @@ import '../l10n/app_localizations.dart';
 import '../models/mobile_models.dart';
 import '../services/mobile_controller.dart';
 import '../theme.dart';
+import 'daily_brief_section.dart';
 import 'opportunity_detail_screen.dart';
+import 'research_memo.dart';
 import 'story_detail_screen.dart';
 
 import 'personal.dart';
@@ -32,7 +34,6 @@ class IntelligenceTab extends StatefulWidget {
 
 class _IntelligenceTabState extends State<IntelligenceTab> {
   static const int _maxHomeOpportunities = 2;
-  bool _briefExpanded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +52,7 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
 
         return Scaffold(
           appBar: ReadingHeader(
-            tr(context, '今日重点'),
+            tr(context, ctrl.isArchive ? '往期重点' : '今日重点'),
             brand: true,
             onBrand: !ctrl.isConfigured
                 ? widget.onGoToConfig
@@ -69,21 +70,29 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
               ),
             ],
           ),
-          body: RefreshIndicator(
-            color: p.accent,
-            backgroundColor: p.surface,
-            onRefresh: ctrl.refreshHome,
-            child: !hasAnyContent
-                ? _buildEmptyBody(context, p, ctrl)
-                : _buildFeedBody(
-                    context,
-                    p,
-                    ctrl,
-                    brief: brief,
-                    generatedAt: payload?.generatedAt ?? '',
-                    activeOpps: activeOpps,
-                    stories: stories,
-                  ),
+          body: Column(
+            children: [
+              if (ctrl.isConfigured) EditionBar(ctrl, highlights: true),
+              Expanded(
+                child: RefreshIndicator(
+                  key: ValueKey(ctrl.editionDate),
+                  color: p.accent,
+                  backgroundColor: p.surface,
+                  onRefresh: ctrl.refreshHome,
+                  child: !hasAnyContent
+                      ? _buildEmptyBody(context, p, ctrl)
+                      : _buildFeedBody(
+                          context,
+                          p,
+                          ctrl,
+                          brief: brief,
+                          generatedAt: payload?.generatedAt ?? '',
+                          activeOpps: activeOpps,
+                          stories: stories,
+                        ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -122,7 +131,7 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
     }
     final kept = ctrl.homePayload?.stats.kept ?? 0;
     return QuietPage(
-      title: loc.text('今天还没有重点'),
+      title: loc.text(ctrl.isArchive ? '这一天没有发布重点' : '今天还没有重点'),
       body: kept > 0
           ? loc.plural('初筛已经保留了 {0} 条新闻，可以先看看。', kept)
           : loc.text('当 Agent 发现值得关注的变化，会把它们放在这里。你也可以先查看新闻库。'),
@@ -188,43 +197,14 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
             ),
           ),
 
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            reading.gap(context),
-            18,
-            reading.gap(context),
-            0,
-          ),
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  tr(context, '今日重点'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: p.ink,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: .5,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  l10n(context).shortDate(ctrl.homePayload?.date ?? ''),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: TextStyle(fontSize: 13, color: p.muted),
-                ),
-              ),
-            ],
-          ),
-        ),
         if (stories.isNotEmpty) _story(stories.first, lead: true),
-        if (hasBrief) _buildBriefBlock(p, brief, generatedAt),
+        if (hasBrief)
+          DailyBriefSection(
+            brief: brief,
+            generatedAt: generatedAt,
+            isArchive: ctrl.isArchive,
+            editionDate: ctrl.editionDate,
+          ),
         if (stories.length > 1) _story(stories[1]),
         if (hasOpps)
           _buildOpportunitiesStrip(
@@ -318,80 +298,6 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
     );
   }
 
-  Widget _buildBriefBlock(AppPalette p, String brief, String generatedAt) {
-    final loc = l10n(context);
-    final updated = loc.relativeIso(generatedAt);
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: reading.gap(context)),
-      padding: const EdgeInsets.fromLTRB(0, 17, 0, 18),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.hairline)),
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final style = reading.subtitle(p.summary);
-          final measure = TextPainter(
-            text: TextSpan(text: brief, style: style),
-            textScaler: MediaQuery.textScalerOf(context),
-            textDirection: Directionality.of(context),
-            maxLines: 3,
-          )..layout(maxWidth: box.maxWidth);
-          final more = measure.didExceedMaxLines;
-          measure.dispose();
-          return InkWell(
-            onTap: more
-                ? () => setState(() => _briefExpanded = !_briefExpanded)
-                : null,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      loc.text('今日简报'),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: p.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        updated,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: p.muted),
-                      ),
-                    ),
-                    if (more)
-                      Text(
-                        loc.text(_briefExpanded ? '收起' : '展开'),
-                        style: TextStyle(fontSize: 13, color: p.accent),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 190),
-                  alignment: Alignment.topLeft,
-                  curve: Curves.easeOut,
-                  child: Text(
-                    brief,
-                    style: style,
-                    maxLines: _briefExpanded ? null : 3,
-                    overflow: _briefExpanded
-                        ? TextOverflow.visible
-                        : TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   Widget _buildOpportunitiesStrip(
     BuildContext context,
     AppPalette p,
@@ -401,7 +307,7 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
     final gap = reading.gap(context);
     return Container(
       margin: EdgeInsets.symmetric(horizontal: gap),
-      padding: const EdgeInsets.only(top: 4, bottom: 6),
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(color: p.ink, width: 1.6),
@@ -440,31 +346,18 @@ class _IntelligenceTabState extends State<IntelligenceTab> {
               ),
             ),
           ),
-          for (final opp in visibleOpps)
-            InkWell(
+          for (var i = 0; i < visibleOpps.length; i++)
+            ResearchMemoRow(
+              opportunity: visibleOpps[i],
+              compact: true,
+              divider: i > 0,
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => OpportunityDetailScreen(
-                    opportunity: opp,
+                    opportunity: visibleOpps[i],
                     controller: widget.controller,
                   ),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(opp.title, style: reading.title(p.ink)),
-                    if (opp.thesis.isNotEmpty)
-                      Text(
-                        opp.thesis,
-                        style: reading.subtitle(p.summary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
                 ),
               ),
             ),

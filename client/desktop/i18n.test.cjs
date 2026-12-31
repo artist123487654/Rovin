@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mt, setMainLocale } = require("./response.cjs");
+const { mt, setMainLocale, parseResponse } = require("./response.cjs");
 
 const params = text => [...new Set(text.match(/\{\w+\}/g) || [])].sort();
 
@@ -27,6 +27,7 @@ test("each UI message belongs to one catalog and retains its placeholders", () =
 
 test("main process handles regional variants and unknown locales", () => {
   assert.equal(setMainLocale("en-GB"), "en-US");
+  assert.throws(() => parseResponse("news/7/fetch-body", 504, '{"error":"source_timeout"}'), /source website timed out/);
   assert.match(mt("httpFailed", { status: 502 }), /502/);
   assert.equal(setMainLocale("unknown"), "zh-CN");
   assert.equal(mt("localHost"), "本机");

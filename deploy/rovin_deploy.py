@@ -39,6 +39,8 @@ DEFAULT_TIMEOUT = 30
 
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _TAG_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
+_REF_RE = re.compile(r"^[A-Za-z0-9._/+-]+$")
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 _ALLOWED_GITHUB_HOSTS = frozenset({
@@ -87,14 +89,17 @@ _EXCLUDED_SUFFIXES = (
     ".key",
     ".p12",
     ".pfx",
+    ".jks",
+    ".keystore",
+    ".dpapi",
     ".log",
     ".tsbuildinfo",
 )
 
 _SERVER_FILES = ("yourradar.py",)
 _SERVER_DIRS = ("core", "server", "deploy")
-_OPTIONAL_FILES = ("docs/install.md",)
-_DESKTOP_FILES = ("start.cmd",)
+_OPTIONAL_FILES = ("rovin.py", "install.sh", "LICENSE", "docs/install.md", "docs/privacy.md", "THIRD_PARTY.md")
+_DESKTOP_FILES = ("Rovin.cmd", "start.cmd")
 _DESKTOP_DIRS = ("client/desktop",)
 
 
@@ -106,7 +111,10 @@ class _StrictGitHubRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         resolved = urllib.parse.urljoin(req.full_url, newurl)
         _validate_github_url(resolved)
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
+        redirected = super().redirect_request(req, fp, code, msg, headers, resolved)
+        if redirected is not None and req.host != redirected.host:
+            redirected.remove_header("Authorization")
+        return redirected
 
 
 def _validate_github_url(url: str) -> str:
@@ -176,7 +184,7 @@ def _extract_sha256_from_text(text: str, archive_name: str = "") -> str:
 def _is_excluded_file(name: str) -> bool:
     if name in _EXCLUDED_FILE_NAMES:
         return True
-    if name == ".env" or name.startswith(".env."):
+    if name.lower() in {"key.properties", "connection.json", ".rovin-home", ".env"} or name.lower().startswith(".env."):
         return True
     lower = name.lower()
     if ".test." in lower or ".spec." in lower:
@@ -478,6 +486,36 @@ def _check_cmd_version(cmd: list[str]) -> tuple[str | None, str | None]:
         return exe, None
 
 
+def _check_opencode(opencode_exe: str | None = None) -> dict[str, Any]:
+    exe = opencode_exe or shutil.which("opencode")
+    if not exe:
+        return {"ok": False, "path": None, "version": None, "acp_ok": False}
+    try:
+        ver_out = subprocess.check_output(
+            [exe, "--version"], text=True, stderr=subprocess.STDOUT, timeout=10
+        ).strip()
+        ver = ver_out.splitlines()[0].strip() if ver_out else ""
+    except Exception:
+        ver = ""
+    acp_ok = False
+    try:
+        proc = subprocess.run(
+            [exe, "acp", "--help"],
+            capture_output=True, text=True, timeout=10,
+        )
+        acp_ok = proc.returncode == 0
+    except Exception:
+        acp_ok = False
+    major = _parse_semver_major(ver)
+    compatible = acp_ok and (major is None or major == 1)
+    return {
+        "ok": compatible,
+        "path": exe,
+        "version": ver or None,
+        "acp_ok": acp_ok,
+    }
+
+
 def check_prereqs(mode: str = "server", python_exe: str | None = None, skip_build: bool = False) -> dict[str, Any]:
     py_exe = python_exe or sys.executable
     py = _check_python(py_exe)
@@ -497,6 +535,7 @@ def check_prereqs(mode: str = "server", python_exe: str | None = None, skip_buil
         if win_ts.is_file():
             ts_path = str(win_ts)
 
+    opencode = _check_opencode()
     agents = {name: shutil.which(name) for name in ("opencode", "codex", "claude", "cursor")}
     errors: list[str] = []
     warnings: list[str] = []
@@ -515,8 +554,14 @@ def check_prereqs(mode: str = "server", python_exe: str | None = None, skip_buil
             warnings.append(f"未检测到 Node.js 24+（当前：{node_ver or '未安装'}）；仅采集/API 服务可运行，原生 Agent 对话需要 Node.js 24+。")
     if not ts_path:
         warnings.append("未检测到 Tailscale（可选，用于多设备直连与安全配对）。")
-    if not any(agents.values()):
-        warnings.append("未检测到原生 CLI Agent（opencode/codex/claude/cursor，可选，按需手动安装）。")
+    if not opencode["ok"]:
+        if opencode["path"]:
+            warnings.append(
+                f"检测到 OpenCode（{opencode.get('version') or '未知版本'}，ACP={opencode['acp_ok']}），"
+                "Rovin 现有 ACP 适配已验证 1.x（opencode-ai@1.19.6）。"
+            )
+        elif not any(agents.values()):
+            warnings.append("未检测到兼容 ACP 的 OpenCode 或其他原生 CLI Agent（opencode/codex/claude/cursor）。")
 
     return {
         "ok": len(errors) == 0,
@@ -525,6 +570,7 @@ def check_prereqs(mode: str = "server", python_exe: str | None = None, skip_buil
         "python": py,
         "node": {"ok": node_ok, "path": node_path, "version": node_ver},
         "npm": {"ok": bool(npm_path), "path": npm_path, "version": npm_ver},
+        "opencode": opencode,
         "tailscale": {"ok": bool(ts_path), "path": ts_path},
         "agents": agents,
         "errors": errors,
@@ -884,6 +930,126 @@ def fetch_github_release(
     }
 
 
+def _validate_git_ref(ref: str) -> str:
+    val = ref.strip()
+    if not val or not _REF_RE.match(val) or val.startswith("/") or val.endswith("/") or ".." in val:
+        raise DeployError(f"非法 Git 引用（branch/tag/commit）：{ref}")
+    return val
+
+
+def fetch_github_ref(
+    *,
+    repo: str = DEFAULT_GITHUB_REPO,
+    ref: str = "main",
+    cache_dir: Path,
+    expected_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Fetch Rovin source tarball directly from a GitHub branch/tag/commit (no Release required)."""
+    if not _REPO_RE.match(repo):
+        raise DeployError(f"非法 GitHub 仓库名：{repo}")
+    clean_ref = _validate_git_ref(ref)
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Rovin-Deploy/1.0",
+    }
+    token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token.strip()}"
+
+    resolved_commit: str | None = clean_ref if _COMMIT_SHA_RE.match(clean_ref) else None
+    if not resolved_commit:
+        commit_url = f"https://api.github.com/repos/{repo}/commits/{urllib.parse.quote(clean_ref, safe='/')}"
+        try:
+            with _urlopen(urllib.request.Request(commit_url, headers=headers), timeout=DEFAULT_TIMEOUT) as resp:
+                commit_data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
+            sha_cand = str(commit_data.get("sha") or "").strip()
+            if _COMMIT_SHA_RE.match(sha_cand):
+                resolved_commit = sha_cand
+        except Exception:
+            resolved_commit = None
+
+    fetch_target = resolved_commit or clean_ref
+    download_urls = [
+        f"https://api.github.com/repos/{repo}/tarball/{urllib.parse.quote(fetch_target, safe='/')}",
+        f"https://codeload.github.com/{repo}/tar.gz/{urllib.parse.quote(fetch_target, safe='/')}",
+    ]
+    for url in download_urls:
+        _validate_github_url(url)
+
+    safe_repo = repo.replace("/", "_")
+    cache_key = resolved_commit or re.sub(r"[^A-Za-z0-9._-]+", "_", clean_ref)
+    filename = f"rovin-{cache_key}.tar.gz"
+    want_sha = parse_sha256_spec(expected_sha256, filename)
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cached_path = cache_dir / f"{safe_repo}-{filename}"
+    cached_sha_file = cached_path.with_name(cached_path.name + ".sha256")
+
+    # Only reuse cache automatically when pinned to an immutable commit SHA or explicit --sha256.
+    reused_cache = False
+    if cached_path.is_file() and (resolved_commit or want_sha):
+        existing_sha = sha256_file(cached_path)
+        if want_sha and existing_sha == want_sha:
+            reused_cache = True
+        elif not want_sha and resolved_commit and cached_sha_file.is_file():
+            try:
+                recorded = _extract_sha256_from_text(cached_sha_file.read_text(encoding="utf-8"), cached_path.name)
+                if recorded == existing_sha:
+                    reused_cache = True
+            except DeployError:
+                pass
+
+    used_url = download_urls[0]
+    if not reused_cache:
+        last_exc: Exception | None = None
+        dl_sha = ""
+        for url in download_urls:
+            used_url = url
+            tmp_dl = cache_dir / f".dl-{secrets.token_hex(6)}.tmp"
+            try:
+                req_headers = headers if url.startswith("https://api.github.com/") else {"User-Agent": "Rovin-Deploy/1.0"}
+                dl_req = urllib.request.Request(url, headers=req_headers)
+                with _urlopen(dl_req, timeout=max(DEFAULT_TIMEOUT, 120)) as resp, tmp_dl.open("wb") as out:
+                    total = 0
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > MAX_ARCHIVE_BYTES:
+                            raise DeployError("下载包超出安全大小限制。")
+                        out.write(chunk)
+                dl_sha = sha256_file(tmp_dl)
+                if want_sha and dl_sha != want_sha:
+                    raise DeployError(f"仓库归档 SHA-256 校验失败：expected={want_sha}, actual={dl_sha}")
+                os.replace(tmp_dl, cached_path)
+                cached_sha_file.write_text(f"{dl_sha}  {cached_path.name}\n", encoding="utf-8")
+                last_exc = None
+                break
+            except DeployError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+            finally:
+                tmp_dl.unlink(missing_ok=True)
+        if last_exc is not None:
+            raise DeployError(f"从 GitHub 仓库拉取 {repo}@{clean_ref} 失败：{last_exc}") from last_exc
+    else:
+        dl_sha = sha256_file(cached_path)
+
+    return {
+        "repo": repo,
+        "ref": clean_ref,
+        "commit": resolved_commit,
+        "archive": cached_path,
+        "sha256": dl_sha,
+        "download_url": used_url,
+        "reused_cache": reused_cache,
+        "verified_checksum": bool(want_sha),
+    }
+
+
 def _copy_clean_tree(source_root: Path, dest_dir: Path, mode: str) -> int:
     rel_files = _iter_clean_files(source_root, mode=mode)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -968,6 +1134,7 @@ def install_or_upgrade(
     source_dir: Path | None = None,
     archive_path: Path | None = None,
     version: str | None = None,
+    ref: str | None = None,
     repo: str = DEFAULT_GITHUB_REPO,
     expected_sha256: str | None = None,
     cache_dir: Path | None = None,
@@ -979,14 +1146,14 @@ def install_or_upgrade(
     allow_prerelease: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Install or safely upgrade Rovin from clean source, verified archive, or pinned GitHub Release."""
+    """Install or safely upgrade Rovin from clean source, verified archive, GitHub ref, or Release."""
     py_exe = python_exe or sys.executable
     install_resolved = install_dir.resolve()
     data_resolved = data_dir.resolve()
 
-    provided_sources = sum(bool(x) for x in (source_dir, archive_path, version))
+    provided_sources = sum(bool(x) for x in (source_dir, archive_path, version, ref))
     if provided_sources != 1:
-        raise DeployError("请且仅指定一种来源：--source、--archive 或 --version。")
+        raise DeployError("请且仅指定一种来源：--source、--archive、--ref 或 --version。")
 
     if action == "upgrade" and not install_resolved.exists():
         raise DeployError(f"升级目标目录不存在：{install_resolved}（首次安装请使用 install）。")
@@ -1029,6 +1196,29 @@ def install_or_upgrade(
             src_root = locate_source_root(Path(extract_td))
             resolved_version = _detect_version(src_root)
             origin_info = {"type": "archive", "archive": str(arc), "sha256": actual_sha}
+        elif ref is not None:
+            effective_cache = (cache_dir or (install_resolved.parent / "cache")).resolve()
+            ref_info = fetch_github_ref(
+                repo=repo,
+                ref=ref,
+                cache_dir=effective_cache,
+                expected_sha256=expected_sha256,
+            )
+            extract_archive_safe(ref_info["archive"], Path(extract_td))
+            src_root = locate_source_root(Path(extract_td))
+            ver_base = _detect_version(src_root)
+            short_sha = (ref_info["commit"] or "")[:7]
+            resolved_version = f"{ver_base}+{short_sha}" if short_sha and ver_base != "source" else (short_sha or ref_info["ref"])
+            origin_info = {
+                "type": "github_ref",
+                "repo": ref_info["repo"],
+                "ref": ref_info["ref"],
+                "commit": ref_info["commit"],
+                "archive": str(ref_info["archive"]),
+                "sha256": ref_info["sha256"],
+                "reused_cache": ref_info["reused_cache"],
+                "verified_checksum": ref_info["verified_checksum"],
+            }
         else:
             effective_cache = (cache_dir or (install_resolved.parent / "cache")).resolve()
             rel_info = fetch_github_release(
@@ -1224,6 +1414,7 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("--data-dir", type=Path, default=_default_data_dir())
         cmd.add_argument("--source", type=Path, help="本地干净源码目录")
         cmd.add_argument("--archive", type=Path, help="本地源码/Release 归档包（.tar.gz/.zip）")
+        cmd.add_argument("--ref", help="固定 GitHub 仓库分支/标签/提交（如 main，无需 Release）")
         cmd.add_argument("--version", help="固定 GitHub Release 标签（如 v1.6.2）或 latest")
         cmd.add_argument("--repo", default=DEFAULT_GITHUB_REPO, help=f"固定 GitHub 仓库（默认 {DEFAULT_GITHUB_REPO}）")
         cmd.add_argument("--sha256", help="期望的 SHA-256 哈希或 .sha256 文件路径")
@@ -1274,6 +1465,7 @@ def main(argv: list[str] | None = None) -> int:
                 source_dir=args.source,
                 archive_path=args.archive,
                 version=args.version,
+                ref=args.ref,
                 repo=args.repo,
                 expected_sha256=args.sha256,
                 cache_dir=args.cache_dir,

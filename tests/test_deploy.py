@@ -116,6 +116,17 @@ class TestDeploy(unittest.TestCase):
         # Disjoint paths succeed
         deploy.validate_path_isolation(a, self.tmp / "data", source_dir=self.tmp / "src")
 
+    def test_download_redirect_does_not_forward_api_auth(self):
+        req = deploy.urllib.request.Request(
+            "https://api.github.com/repos/example/repo/tarball/main",
+            headers={"Authorization": "Bearer test-fixture"},
+        )
+        redirected = deploy._StrictGitHubRedirect().redirect_request(
+            req, None, 302, "", {}, "https://codeload.github.com/example/repo/tar.gz/main"
+        )
+        self.assertFalse(redirected.has_header("Authorization"))
+        self.assertTrue(req.has_header("Authorization"))
+
     def test_package_clean_source_excludes_repo_junk_and_secrets(self):
         fake_src = self.tmp / "dirty-src"
         # Seed minimal clean copy from real repo, then inject dirty files.
@@ -124,6 +135,8 @@ class TestDeploy(unittest.TestCase):
         (fake_src / ".git" / "config").write_text("secret", encoding="utf-8")
         (fake_src / ".yourradar").mkdir()
         (fake_src / ".yourradar" / "radar.db").write_text("db", encoding="utf-8")
+        for name in ("signing.JKS", "release.keystore", "password.dpapi", "key.properties", "connection.json"):
+            (fake_src / "core" / name).write_text("sensitive fixture", encoding="utf-8")
         (fake_src / ".env").write_text("YOURRADAR_TOKEN=leak", encoding="utf-8")
         (fake_src / "core" / "__pycache__").mkdir(parents=True)
         (fake_src / "core" / "__pycache__" / "x.pyc").write_bytes(b"pyc")
@@ -147,10 +160,11 @@ class TestDeploy(unittest.TestCase):
 
         with tarfile.open(out_tar, "r:gz") as tf:
             names = tf.getnames()
-        self.assertIn("rovin-1.7.0/yourradar.py", names)
+        for entry in ("rovin.py", "yourradar.py", "Rovin.cmd", "start.cmd"):
+            self.assertIn(f"rovin-1.7.0/{entry}", names)
         self.assertIn("rovin-1.7.0/client/desktop/package.json", names)
         self.assertIn("rovin-1.7.0/deploy/rovin_deploy.py", names)
-        for forbidden in ("/.git/", "/.yourradar/", "/.env", "__pycache__", "node_modules", "/dist/", "client/mobile", "preview/", "tests/", "update.test.cjs"):
+        for forbidden in ("signing.JKS", "release.keystore", "password.dpapi", "key.properties", "connection.json", "/.git/", "/.yourradar/", "/.env", "__pycache__", "node_modules", "/dist/", "client/mobile", "preview/", "tests/", "update.test.cjs"):
             self.assertFalse(any(forbidden in n for n in names), f"Found forbidden entry {forbidden} in package")
 
     def test_extract_archive_safe_blocks_traversal_and_symlinks(self):
@@ -255,7 +269,7 @@ class TestDeploy(unittest.TestCase):
 
         # Check workspace/bin/radar shim points to install_dir
         shim = data_dir / "workspace" / "bin" / ("radar.cmd" if os.name == "nt" else "radar")
-        self.assertIn(str(install_dir / "yourradar.py"), shim.read_text(encoding="utf-8"))
+        self.assertIn(str(install_dir / "rovin.py"), shim.read_text(encoding="utf-8"))
 
         # 4. Rollback to v1
         rb = deploy.rollback_install(install_dir, data_dir, python_exe=sys.executable)
@@ -276,10 +290,10 @@ class TestDeploy(unittest.TestCase):
         )
         _populate_user_data(data_dir)
 
-        # Broken source (syntax error in yourradar.py) must fail during staging smoke check
+        # Broken source (syntax error in rovin.py) must fail during staging smoke check
         broken_src = self.tmp / "broken"
         deploy._copy_clean_tree(ROOT, broken_src, mode="server")
-        (broken_src / "yourradar.py").write_text("def broken(:\n", encoding="utf-8")
+        (broken_src / "rovin.py").write_text("def broken(:\n", encoding="utf-8")
         with self.assertRaises(deploy.DeployError):
             deploy.install_or_upgrade(
                 action="upgrade",
@@ -289,8 +303,8 @@ class TestDeploy(unittest.TestCase):
                 source_dir=broken_src,
                 python_exe=sys.executable,
             )
-        self.assertTrue((install_dir / "yourradar.py").is_file())
-        self.assertNotIn("def broken(:", (install_dir / "yourradar.py").read_text(encoding="utf-8"))
+        self.assertTrue((install_dir / "rovin.py").is_file())
+        self.assertNotIn("def broken(:", (install_dir / "rovin.py").read_text(encoding="utf-8"))
         _assert_user_data_intact(self, data_dir)
 
         # Post-swap init failure must automatically restore previous install_dir
@@ -304,7 +318,7 @@ class TestDeploy(unittest.TestCase):
                     source_dir=ROOT,
                     python_exe=sys.executable,
                 )
-        self.assertTrue((install_dir / "yourradar.py").is_file())
+        self.assertTrue((install_dir / "rovin.py").is_file())
         _assert_user_data_intact(self, data_dir)
 
     def test_backup_and_restore_roundtrip_and_tamper_rejection(self):
@@ -525,7 +539,7 @@ class TestDeploy(unittest.TestCase):
 
         def failing_init_with_lock(install_dir, data_dir, python_exe):
             nonlocal held_fh
-            held_fh = open(install_dir / "yourradar.py", "rb")
+            held_fh = open(install_dir / "rovin.py", "rb")
             raise deploy.DeployError("simulated init error")
 
         try:
@@ -539,7 +553,7 @@ class TestDeploy(unittest.TestCase):
             if held_fh:
                 held_fh.close()
         # App directory must remain intact (not gutted to just 1 file)
-        self.assertTrue((inst / "yourradar.py").is_file())
+        self.assertTrue((inst / "rovin.py").is_file())
         self.assertTrue((inst / "core").is_dir())
         self.assertTrue((inst / "server").is_dir())
 
@@ -565,7 +579,7 @@ class TestDeploy(unittest.TestCase):
         rb = deploy.rollback_install(inst, data, python_exe=sys.executable)
         self.assertTrue(rb["ok"])
 
-    @unittest.skipUnless(os.name == "nt", "Windows-only PowerShell and start.cmd checks")
+    @unittest.skipUnless(os.name == "nt", "Windows-only PowerShell and Rovin.cmd checks")
     def test_windows_ps1_port_guards_and_start_cmd_special_chars(self):
         # 1. Verify install-windows.ps1 blocks install/upgrade/restore/rollback when port is busy
         sock = socket.socket()
@@ -594,10 +608,10 @@ class TestDeploy(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0, f"{action} should fail on busy port")
             self.assertIn(str(busy_port), (proc.stderr or "") + (proc.stdout or ""))
 
-        # 2. Verify start.cmd does not syntax-crash with spaces/parentheses in paths & YOURRADAR_PYTHON
+        # 2. Verify Rovin.cmd does not syntax-crash with spaces/parentheses in paths & YOURRADAR_PYTHON
         app = self.tmp / "Rovin (Test) Dir"
         app.mkdir()
-        shutil.copy2(ROOT / "start.cmd", app / "start.cmd")
+        shutil.copy2(ROOT / "Rovin.cmd", app / "Rovin.cmd")
         env = {
             "SystemRoot": os.environ["SystemRoot"],
             "ComSpec": os.environ["ComSpec"],
@@ -607,23 +621,23 @@ class TestDeploy(unittest.TestCase):
             "YOURRADAR_PYTHON": str(self.tmp / "Python (x86)" / "python.exe"),
         }
         proc = subprocess.run(
-            ["cmd.exe", "/d", "/c", str(app / "start.cmd")],
+            ["cmd.exe", "/d", "/c", str(app / "Rovin.cmd")],
             cwd=str(app), env=env, input="\r\n", capture_output=True, text=True, errors="replace", timeout=15,
         )
         self.assertEqual(proc.returncode, 1)
         self.assertEqual(proc.stderr.strip(), "")
         self.assertIn("YOURRADAR_PYTHON is invalid", proc.stdout)
 
-        # 3. Verify start.cmd loads UTF-8 Chinese + spaces + (1) #2 .rovin-home accurately under chcp 936
+        # 3. Verify Rovin.cmd loads UTF-8 Chinese + spaces + (1) #2 .rovin-home accurately under chcp 936
         cn_app = self.tmp / "cn_app"
         (cn_app / "client" / "desktop" / "dist").mkdir(parents=True)
         (cn_app / "client" / "desktop" / "node_modules" / "electron" / "dist").mkdir(parents=True)
         (cn_app / "client" / "desktop" / "dist" / "index.html").write_text("ok", encoding="utf-8")
         (cn_app / "client" / "desktop" / "node_modules" / "electron" / "dist" / "electron.exe").write_text("stub", encoding="utf-8")
-        shutil.copy2(ROOT / "start.cmd", cn_app / "start.cmd")
+        shutil.copy2(ROOT / "Rovin.cmd", cn_app / "Rovin.cmd")
         cn_home = str((self.tmp / "测试中文 数据目录 (1) #2" / ".yourradar").resolve())
         (cn_app / deploy.ROVIN_HOME_FILE).write_text(cn_home + "\n", encoding="utf-8")
-        (cn_app / "yourradar.py").write_text(
+        (cn_app / "rovin.py").write_text(
             "import json, os, sys\n"
             "from pathlib import Path\n"
             "Path('captured.json').write_text(json.dumps({'home': os.environ.get('YOURRADAR_HOME', ''), 'argv': sys.argv[1:]}, ensure_ascii=False), encoding='utf-8')\n",
@@ -636,7 +650,7 @@ class TestDeploy(unittest.TestCase):
         runner_cmd.write_text(
             "@echo off\r\n"
             "chcp 936 >nul 2>nul\r\n"
-            'call "%~dp0cn_app\\start.cmd" --no-collect\r\n',
+            'call "%~dp0cn_app\\Rovin.cmd" --no-collect\r\n',
             encoding="ascii",
         )
         proc_cn = subprocess.run(

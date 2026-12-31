@@ -16,7 +16,7 @@ List<String> paragraphs(String text) => text
 
 // Mobile reading controls follow RedPen's type size and three margin presets.
 class ReadingOptions extends ChangeNotifier {
-  double size = 17, line = 1.8;
+  double size = 16, line = 1.7;
   int margin = 0;
   bool book = false;
   TextStyle style(Color color, {double offset = 0}) => TextStyle(
@@ -35,14 +35,14 @@ class ReadingOptions extends ChangeNotifier {
     fontFamilyFallback: const ['Noto Serif CJK SC', 'Noto Serif', 'serif'],
     color: color,
     fontWeight: FontWeight.w700,
-    fontSize: size + (lead ? 12 : 10),
+    fontSize: size + (lead ? 8 : 6),
     letterSpacing: -.32,
     leadingDistribution: TextLeadingDistribution.even,
     height: 1.36,
   );
   TextStyle title(Color color) => style(
     color,
-    offset: 2,
+    offset: 1,
   ).copyWith(fontWeight: FontWeight.w600, height: 1.42);
   TextStyle subtitle(Color color) =>
       style(color, offset: -1).copyWith(height: (line - .15).clamp(1.44, 1.88));
@@ -61,8 +61,8 @@ class ReadingOptions extends ChangeNotifier {
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
-    size = (p.getDouble('reader.size') ?? 17).clamp(14, 24).toDouble();
-    line = (p.getDouble('reader.line') ?? 1.8).clamp(1.4, 2.2).toDouble();
+    size = (p.getDouble('reader.size') ?? 16).clamp(14, 24).toDouble();
+    line = (p.getDouble('reader.line') ?? 1.7).clamp(1.4, 2.2).toDouble();
     margin = (p.getInt('reader.margin') ?? 0).clamp(0, 2);
     book = p.getBool('reader.book') ?? false;
     notifyListeners();
@@ -162,48 +162,49 @@ Future<void> readingPanel(BuildContext context, {String? preview}) async {
           List<String> labels,
           int selected,
           void Function(int) choose,
-        ) => Row(
-          children: [
-            for (int i = 0; i < labels.length; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
+        ) => Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: p.sidebar,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: p.hairline, width: 0.7),
+          ),
+          child: Row(
+            children: [
+              for (int i = 0; i < labels.length; i++)
+                Expanded(
                   child: Semantics(
                     selected: selected == i,
                     button: true,
-                    child: AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 140),
-                      constraints: const BoxConstraints(minHeight: 48),
-                      decoration: BoxDecoration(
-                        color: selected == i
-                            ? p.selectionFill
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(9),
-                          onTap: () => reading.update(() => choose(i)),
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  labels[i],
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: selected == i
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: selected == i ? p.ink : p.secondary,
-                                  ),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => reading.update(() => choose(i)),
+                      child: Container(
+                        height: 36,
+                        decoration: selected == i
+                            ? BoxDecoration(
+                                color: p.canvas,
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: p.hairline,
+                                  width: 0.7,
+                                ),
+                              )
+                            : null,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                labels[i],
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: selected == i
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: selected == i ? p.ink : p.secondary,
                                 ),
                               ),
                             ),
@@ -213,8 +214,8 @@ Future<void> readingPanel(BuildContext context, {String? preview}) async {
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         );
         Widget slider(
           String name,
@@ -225,7 +226,7 @@ Future<void> readingPanel(BuildContext context, {String? preview}) async {
           void Function(double) set,
         ) => Row(
           children: [
-            Text(name, style: TextStyle(color: p.ink, fontSize: 15)),
+            Text(name, style: TextStyle(color: p.ink, fontSize: 14)),
             Expanded(
               child: Slider(
                 semanticFormatterCallback: (v) =>
@@ -238,12 +239,12 @@ Future<void> readingPanel(BuildContext context, {String? preview}) async {
               ),
             ),
             SizedBox(
-              width: 40,
+              width: 38,
               child: Text(
                 value.toStringAsFixed(max > 10 ? 0 : 1),
                 textAlign: TextAlign.end,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   color: p.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -266,15 +267,15 @@ Future<void> readingPanel(BuildContext context, {String? preview}) async {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 19,
+                          fontSize: 16.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                     TextButton(
                       onPressed: () => reading.update(() {
-                        reading.size = 17;
-                        reading.line = 1.8;
+                        reading.size = 16;
+                        reading.line = 1.7;
                         reading.margin = 0;
                         reading.book = false;
                       }),

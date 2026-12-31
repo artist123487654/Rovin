@@ -1,3 +1,4 @@
+import { duration, RunningTime, WorkLog, type WorkItem } from "./WorkLog";
 import { Choice, Calendar } from "./Choice";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
@@ -9,7 +10,6 @@ type Counts = {
   kept: number;
   selected: number;
   selected_kept: number;
-  pending: number;
 };
 type Source = Counts & {
   id: string;
@@ -17,17 +17,20 @@ type Source = Counts & {
   last_fetch_at?: string;
   consecutive_errors?: number;
 };
+type TokenGroup = { tokens?: number; prompt_tokens?: number; completion_tokens?: number; cached_tokens?: number };
+type TokenGroups = Partial<Record<"automatic" | "chat" | "screening", TokenGroup>>;
 export type Report = Counts & {
+  research?: TokenGroups;
+  month_to_date?: TokenGroups;
   sources: Source[];
   fetched_groups: number;
   kept_groups: number;
   selected_groups: number;
   selected_kept_groups: number;
-  pending_groups: number;
   prompt_tokens: number;
   completion_tokens: number;
   cached_tokens: number;
-  cost_cny: number;
+  scanned_groups?: number;
   batches_ok: number;
   batches_failed: number;
 };
@@ -115,6 +118,150 @@ function Distribution({
   );
 }
 
+function TokenUsage({ stats: s }: { stats: Report }) {
+  const { t, formatNumber } = useI18n();
+  const n = (v?: number) => v == null ? "—" : formatNumber(v);
+  const total = (v?: TokenGroup) => v?.tokens ??
+    (v?.prompt_tokens == null || v.completion_tokens == null ? undefined : v.prompt_tokens + v.completion_tokens);
+  return (
+    <details className="usage">
+      <summary>
+        <b>{t("stats.tokenUsage")}</b>
+        <span className="batch-info">
+          <span>{t("stats.dayTotal")} {n((total(s) ?? 0) + (total(s.research?.automatic) ?? 0) + (total(s.research?.chat) ?? 0))}</span>
+          {s.scanned_groups != null && <span>{t("stats.batch", {count:n(s.scanned_groups)})}</span>}
+          <span>{t("stats.ok", {count:n(s.batches_ok)})}</span>
+          <span className={s.batches_failed ? "error" : ""}>{t("stats.failedBatches", {count:n(s.batches_failed)})}</span>
+        </span>
+        <ChevronDown className="fold-arrow" />
+      </summary>
+      <div className="usage-grid">
+        <table aria-label={t("stats.tokenUsage")}>
+          <thead><tr>
+            <th scope="col">{t("stats.category")}</th>
+            <th scope="col">{t("stats.input")}</th>
+            <th scope="col">{t("stats.hit")}</th>
+            <th scope="col">{t("stats.miss")}</th>
+            <th scope="col">{t("stats.output")}</th>
+            <th scope="col">{t("stats.dayTotal")}</th>
+            <th scope="col" title={t("stats.monthTip")}>{t("stats.monthTotal")}</th>
+          </tr></thead>
+          <tbody>
+            {(["screening","automatic","chat"] as const).map(key => {
+              const day = key === "screening" ? s : s.research?.[key];
+              const month = s.month_to_date?.[key];
+              if (!day && !month) return null;
+              const input = day?.prompt_tokens, cached = day?.cached_tokens;
+              return <tr key={key}>
+                <th scope="row">{t(key === "screening" ? "stats.screen" : key === "automatic" ? "stats.auto" : "stats.chat")}</th>
+                <td>{n(input)}</td>
+                <td>{n(cached)}</td>
+                <td>{n(input == null || cached == null ? undefined : Math.max(0, input - cached))}</td>
+                <td>{n(day?.completion_tokens)}</td>
+                <td><b>{n(total(day))}</b></td>
+                <td>{n(total(month))}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+type BackgroundTurn = {
+  id: number;
+  source: string;
+  status: string;
+  prompt: string;
+  reply: string;
+  activity: {
+    started?: number;
+    elapsed?: number;
+    model?: string;
+    tools?: Record<string, WorkItem>;
+    retry?: { count: number; http?: string };
+  };
+};
+
+function BackgroundTasks({ rev }: { rev: number }) {
+  const { t, isEn, formatDateTime } = useI18n();
+  const [open, expand] = useState(false);
+  const [rows, setRows] = useState<BackgroundTurn[]>();
+  const [error, fail] = useState("");
+  const [stopping, stop] = useState<number>();
+  const [refresh, reload] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    let timer: number;
+    async function load() {
+      try {
+        const { turns } = await control("automation");
+        if (!live) return;
+        setRows(turns.reverse());
+        fail("");
+        if (turns.some((r: BackgroundTurn) => ["queued", "running"].includes(r.status))) {
+          timer = window.setTimeout(load, 2000);
+        }
+      } catch (e) {
+        if (live) fail(message(e));
+      }
+    }
+    void load();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [open, rev, refresh]);
+
+  async function cancel(id: number) {
+    stop(id);
+    try {
+      await control("automation", { stop: id });
+      reload(n => n + 1);
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      stop(undefined);
+    }
+  }
+
+  const states: Record<string, string> = {
+    done: t("stats.completed"), queued: t("chat.status.queued"),
+    running: t("chat.status.running"), failed: t("chat.status.failed"),
+    cancelled: t("chat.status.cancelled"), interrupted: t("chat.status.interrupted"),
+  };
+  return (
+    <details className="usage background-tasks" onToggle={e => expand(e.currentTarget.open)}>
+      <summary><b>{t("stats.jobs")}</b> <ChevronDown className="fold-arrow" /></summary>
+      {error && <p className="error">{error} <button onClick={() => reload(n => n + 1)}>{t("common.retry")}</button></p>}
+      {!error && rows?.length === 0 && <p>{t("stats.noJobs")}</p>}
+      {open && rows?.map(({id, source, status, reply, prompt, activity: a}) => {
+        const running = status === "running";
+        const tools = Object.values(a.tools || {});
+        return <div className="job-row" key={id}>
+          <details>
+            <summary>
+              <b>{t(source === "radar" ? "chat.wake.radar" : source === "event" ? "chat.wake.event" : "chat.wake.schedule")}</b>
+              <time>{a.started ? formatDateTime(new Date(a.started).toISOString()) : "—"}</time>
+              <span className="job-model" title={a.model}>{a.model || "—"}</span>
+              <span className={status === "failed" ? "error" : ""}>
+                {running && a.retry ? [a.retry.http && "HTTP " + a.retry.http, t("stats.retrying", {count:a.retry.count})].filter(Boolean).join(" · ") : states[status]}
+              </span>
+              <span className="job-time">{running && a.started ? <RunningTime start={a.started} /> : a.elapsed != null ? duration(a.elapsed,isEn) : "—"}</span>
+              <ChevronDown className="fold-arrow" />
+            </summary>
+            <p>{prompt}</p>
+            {tools.length > 0 && <WorkLog items={tools} turnStatus={status} />}
+            {reply && <p className="job-reply">{reply}</p>}
+          </details>
+          {(running || status === "queued") && <button disabled={stopping === id} onClick={() => cancel(id)}>
+            {t(stopping === id ? "chat.stop.stopping" : "chat.stop.label")}
+          </button>}
+        </div>;
+      })}
+    </details>
+  );
+}
+
 export function Stats({
   today,
   current,
@@ -167,7 +314,6 @@ export function Stats({
     kept: s.kept_groups,
     selected: s.selected_groups,
     selected_kept: s.selected_kept_groups,
-    pending: s.pending_groups,
   };
   const sourceHead = useRef<HTMLDivElement>(null);
   function turnPage(page: number) {
@@ -263,10 +409,6 @@ export function Stats({
                     <strong>{formatNumber(c[key])}</strong>
                   </button>
                 ))}
-                <div>
-                  <span>{t("stats.metricPending")}</span>
-                  <strong>{formatNumber(c.pending)}</strong>
-                </div>
               </div>
               <Distribution counts={c} overview />
             </section>
@@ -303,28 +445,8 @@ export function Stats({
                 )}
               </div>
             </section>
-            <details className="usage">
-              <summary>
-                {t("stats.usageSummary", {
-                  tokens: formatNumber(s.prompt_tokens + s.completion_tokens),
-                  ok: s.batches_ok,
-                  failed: s.batches_failed,
-                })}{" "}
-                <ChevronDown className="fold-arrow" />
-              </summary>
-              <p>
-                {t("stats.usageDetail", {
-                  prompt: s.prompt_tokens,
-                  cached: s.cached_tokens,
-                  completion: s.completion_tokens,
-                })}
-              </p>
-              <p>
-                {s.cost_cny
-                  ? t("stats.costEstimate", { cost: s.cost_cny })
-                  : t("stats.noCostEstimate")}
-              </p>
-            </details>
+            <TokenUsage stats={s} />
+            <BackgroundTasks rev={rev} />
             <div className="actions source-head" ref={sourceHead}>
               <h3>
                 {t("stats.sourcesHeading")}{" "}
@@ -421,10 +543,6 @@ export function Stats({
                     >
                       {t("stats.sourceSelected")}{" "}
                       <b>{formatNumber(row.selected)}</b>
-                    </span>
-                    <span>
-                      {t("stats.sourcePending")}{" "}
-                      <b>{formatNumber(row.pending)}</b>
                     </span>
                   </div>
                 </li>

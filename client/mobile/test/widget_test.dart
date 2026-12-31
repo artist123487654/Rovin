@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -7,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yourradar/main.dart';
+import 'package:yourradar/screens/desk.dart';
 import 'package:yourradar/screens/reading_options.dart';
 import 'package:yourradar/services/mobile_store.dart';
 import 'package:yourradar/services/mobile_controller.dart';
@@ -20,7 +22,10 @@ class Reader extends MobileController {
       (i) => {
         'id': 'rss$i',
         'name': 'RSS $i',
-        'fetched': 1,
+        'fetched': 24,
+        'kept': 13,
+        'selected': 5,
+        'selected_kept': 5,
         'consecutive_errors': i == 2 ? 1 : 0,
       },
     ),
@@ -44,9 +49,13 @@ class Reader extends MobileController {
   MobileServerConfig get config =>
       const MobileServerConfig(baseUrl: 'http://127.0.0.1:8787');
   @override
-  Future<void> refreshHome() async {}
-  @override
-  Future<void> ensureNewsLoaded() async {}
+  Future<void> refreshHome() async {
+    homeRequests++;
+    await reconnectGate?.future;
+  }
+
+  Completer<void>? reconnectGate;
+  int homeRequests = 0;
   @override
   bool get newsLoaded => true;
   @override
@@ -74,10 +83,20 @@ class Reader extends MobileController {
           category: '产品',
           publishedAt: '',
           selected: true,
+          summary: story.summary.isNotEmpty ? story.summary : story.why,
           priority: NewsPriority.high,
         ),
       )
       .toList();
+  @override
+  Future<MobileNewsDetail> fetchNewsDetail(int groupId) async =>
+      MobileNewsDetail.fromJson({
+        'id': groupId,
+        'title': stories.first.title,
+        'source_name': '独立开发者周刊',
+        'summary': stories.first.summary,
+        'url': 'https://example.org/reader',
+      });
   @override
   MobilePayload get homePayload => sample;
   @override
@@ -137,12 +156,27 @@ class Reader extends MobileController {
     'config' => {
       'agent': remoteAgent,
       'triage': '',
+      'triageEndpoint': '',
+      'triageManaged': false,
+      'triageHasKey': false,
+      'nativeId': '',
       'endpoint': '',
       'engine': 'opencode',
       'hasKey': false,
       'managed': false,
     },
     'profile' => {'text': data['text'] ?? '# 我的偏好'},
+    'models' => {
+      'models': ['model-a', 'model-b'],
+    },
+    'agents' => {
+      'instances': [
+        {'engine': 'codex', 'label': 'Codex Plus', 'id': '1234567890abcdef'},
+      ],
+    },
+    'native' => {
+      'models': ['model-a', 'model-b'],
+    },
     'history' => {'turns': []},
     _ => {},
   };
@@ -175,7 +209,10 @@ void main() {
     expect(reader.histories, 2);
     await tester.tap(find.text('设置').last);
     await tester.pumpAndSettle();
-    expect(find.text('127.0.0.1:8787'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text('已连接'), findsOneWidget);
+    expect(find.text('127.0.0.1:8787'), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     expect(reader.histories, 2);
     await tester.pumpWidget(const SizedBox());
@@ -277,6 +314,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('欢迎使用 Rovin'), findsOneWidget);
     await tester.tap(find.text('连接主机'));
+    await tester.pumpAndSettle();
+    expect(find.text('访问令牌'), findsNothing);
+    await tester.tap(find.text('手动连接'));
     await tester.pumpAndSettle();
     expect(find.text('访问令牌'), findsOneWidget);
     await tester.enterText(
@@ -414,6 +454,14 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('初筛').first);
         await tester.pumpAndSettle();
+        await capture('feed');
+        await tester.tap(find.text('一台旧电脑，也能跑起个人全文搜索').first);
+        await tester.pumpAndSettle();
+        await capture('news-reader');
+        expect(find.text('读取全文'), findsOneWidget);
+        expect(find.text('翻译'), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('筛选'));
         await tester.pumpAndSettle();
         await capture('news');
@@ -427,16 +475,55 @@ void main() {
         await tester.tap(find.text('机会').first);
         await tester.pumpAndSettle();
         await capture('opps');
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(EditionBar),
+                matching: find.byType(TextButton),
+              )
+              .first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(CalendarDatePicker), findsOneWidget);
+        await capture('date');
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('批量管理'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('全选'));
+        await tester.pumpAndSettle();
+        await capture('manage-opps');
+        await tester.tap(find.text('删除机会'));
+        await tester.pumpAndSettle();
+        expect(find.text('撤销'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(find.text('撤销'), findsNothing);
         await tester.tap(find.text('给离线阅读器加上跨文档搜索'));
         await tester.pumpAndSettle();
         expect(find.text('暂无'), findsNothing);
         expect(find.text('核心判断'), findsOneWidget);
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
+        reader.remoteAgent = 'gpt-6.3-astra';
         await tester.tap(find.text('对话').first);
         await tester.pumpAndSettle();
         final input = find.byType(TextField).last;
         await tester.enterText(input, '保留我的草稿');
+        await tester.pumpAndSettle();
+        await capture('composer');
+        expect(find.byTooltip('命令审批'), findsNothing);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('选择模型'));
+        await tester.pumpAndSettle();
+        expect(find.text('gpt-6.3-astra'), findsWidgets);
+        await tester.tap(find.text('模型设置'));
+        await tester.pumpAndSettle();
+        expect(find.text('研究与对话'), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('保留我的草稿'), findsOneWidget);
         final start = tester.getTopLeft(input).dy;
         tester.view.viewInsets = const FakeViewPadding(bottom: 1);
         await tester.pumpAndSettle();
@@ -459,10 +546,20 @@ void main() {
         await tester.tap(find.text('设置').last);
         await tester.pumpAndSettle();
         expect(find.text('API Key'), findsNothing);
-        expect(find.text('Agent 模型'), findsNothing);
+        expect(find.text('研究与对话'), findsNothing);
         expect(find.byType(TextField), findsNothing);
         await capture('settings');
-        await tester.tap(find.text('模型设置'));
+        Future<void> openSettingsPage(String label, String page) async {
+          await tester.tap(find.text(label));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 65));
+          final view = find.byKey(ValueKey(page));
+          final start = tester.getTopLeft(view).dx;
+          await tester.pumpAndSettle();
+          expect(start, greaterThan(tester.getTopLeft(view).dx));
+        }
+
+        await openSettingsPage('模型设置', 'models');
         await tester.pumpAndSettle();
         expect(find.text(reader.remoteAgent), findsOneWidget);
         reader.remoteAgent = '';
@@ -470,9 +567,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('设置').last);
         await tester.pumpAndSettle();
-        expect(find.text('初筛模型'), findsOneWidget);
-        expect(find.text('Agent 模型'), findsOneWidget);
-        expect(find.byType(TextField), findsNWidgets(4));
+        expect(find.text('初筛/翻译模型'), findsOneWidget);
+        expect(find.text('研究与对话'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
         for (final field in tester.widgetList<TextField>(
           find.byType(TextField),
         )) {
@@ -481,13 +578,29 @@ void main() {
         await capture('models');
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('主机管理'));
+        await openSettingsPage('主机管理', 'hosts');
         await tester.pumpAndSettle();
         expect(find.text('https://radar.example.org'), findsOneWidget);
-        await tester.tap(find.text('添加主机'));
-        await tester.pumpAndSettle();
+        expect(find.text('扫码连接'), findsOneWidget);
+        expect(find.text('粘贴邀请'), findsOneWidget);
         await capture('hosts');
-        await tester.tap(find.text('取消'));
+        final before = reader.homeRequests;
+        reader.reconnectGate = Completer<void>();
+        await tester.tap(find.text('重新连接').first);
+        await tester.pump();
+        expect(find.text('连接中…'), findsWidgets);
+        expect(find.text('已连接'), findsNothing);
+        reader.reconnectGate!.complete();
+        await tester.pumpAndSettle();
+        expect(reader.homeRequests, before + 1);
+        expect(find.text('访问令牌'), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('手动连接'));
+        await tester.pumpAndSettle();
+        expect(find.text('访问令牌'), findsOneWidget);
+        await capture('manual');
+        await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         await tester.tap(find.text('关于我'));
         await tester.pumpAndSettle();
@@ -503,6 +616,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('模型设置'));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('初筛/翻译模型'));
+        await tester.pumpAndSettle();
+        await capture('triage-provider');
         await tester.tap(find.text('选择服务商'));
         await tester.pumpAndSettle();
         await capture('providers');
@@ -513,6 +629,8 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.tap(find.text('完成'));
+        await tester.pumpAndSettle();
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('运行统计'));
@@ -542,26 +660,30 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('模型设置'));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('OpenCode'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('OpenCode'));
-        await tester.pumpAndSettle();
-        expect(find.text('使用共享 API 连接'), findsOneWidget);
-        await tester.tapAt(const Offset(8, 20));
-        await tester.pumpAndSettle();
-        expect(find.text('使用共享 API 连接'), findsNothing);
-        await tester.enterText(find.byType(TextField).at(2), 'model-a');
-        await tester.enterText(find.byType(TextField).at(3), 'model-a');
-        await tester.pump();
-        expect(find.text('模型重复'), findsOneWidget);
-        await tester.enterText(find.byType(TextField).at(3), 'model-b');
-        await tester.pump();
+        for (final role in ['初筛/翻译模型', '研究与对话']) {
+          await tester.tap(find.text(role));
+          await tester.pumpAndSettle();
+          if (role == '研究与对话') {
+            await tester.tap(find.text('Agent 接入方式'));
+            await tester.pumpAndSettle();
+            await capture('agent-engines');
+            await tester.tap(find.text('Codex Plus'));
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(find.text('选择模型').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('model-a').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('完成'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('Codex Plus'), findsOneWidget);
+        await capture('dual-model');
         await tester.tap(find.text('重点').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('设置').last);
         await tester.pumpAndSettle();
-        expect(find.text('model-a'), findsOneWidget);
-        expect(find.text('model-b'), findsOneWidget);
+        expect(find.text('model-a'), findsNWidgets(2));
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         await tester.tap(find.text('主机管理'));
@@ -569,7 +691,13 @@ void main() {
         expect(find.text('模型设置尚未保存'), findsOneWidget);
         await tester.tap(find.text('返回'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('切换到夜间模式'));
+        await tester.ensureVisible(find.byTooltip('暖米'));
+        await tester.tap(find.byTooltip('暖米'));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView).last, const Offset(0, 400));
+        await tester.pumpAndSettle();
+        await capture('sand');
+        await tester.tap(find.byTooltip('炭黑'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('重点').first);
         await tester.pumpAndSettle();

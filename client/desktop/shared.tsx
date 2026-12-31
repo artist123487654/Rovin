@@ -4,13 +4,20 @@ import { t, type Locale } from "./i18n";
 
 export interface Config {
   engine: string;
+  nativeId?: string;
   agent: string;
   triage: string;
   endpoint: string;
   hasKey: boolean;
   managed: boolean;
+  triageEndpoint?: string;
+  triageHasKey?: boolean;
+  triageManaged?: boolean;
+  canStore?: boolean;
   key?: string;
   clearKey?: boolean;
+  triageKey?: string;
+  clearTriageKey?: boolean;
 }
 export interface Entry {
   id: number | string;

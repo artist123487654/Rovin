@@ -1,27 +1,92 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { LocalAgentInfo, LocalAgentKind, LocalAgentModelOption, NativeSelect } from './types.ts';
+import type { LocalAgentInfo, LocalAgentInstance, LocalAgentKind, LocalAgentModelOption, NativeSelect } from './types.ts';
 
 const execFileAsync = promisify(execFile);
+
+export const LOCAL_AGENT_KINDS: LocalAgentKind[] = ['opencode', 'codex', 'antigravity', 'claude', 'cursor'];
+
+const INSTANCE_ID_RE = /^[0-9a-f]{16,64}$/;
+
+export class UnknownHarnessInstanceError extends Error {
+  readonly kind: string;
+  readonly nativeId: string;
+
+  constructor(kind: string, nativeId: string) {
+    super(`未找到已选 Harness 实例 (${kind}: ${nativeId})`);
+    this.name = 'UnknownHarnessInstanceError';
+    this.kind = kind;
+    this.nativeId = nativeId;
+  }
+}
+
+export interface InstanceDetectionOptions {
+  env?: NodeJS.ProcessEnv;
+  homeDir?: string;
+  paseoConfigPath?: string;
+  platform?: NodeJS.Platform;
+}
+
+export interface ResolvedLocalAgentInstance extends LocalAgentInfo {
+  id: string;
+  executable: string;
+}
 
 interface AgentDef {
   kind: LocalAgentKind;
   label: string;
   protocol: string;
   bins: string[];
-  extraDirs?: () => string[];
+  extraDirs?: (env: NodeJS.ProcessEnv, homeDir: string, platform: NodeJS.Platform) => string[];
   supported: boolean;
 }
 
-async function codexExtraDirs(): Promise<string[]> {
-  const localAppData = process.env.LOCALAPPDATA ?? '';
+function normalizePathKey(filePath: string, platform: NodeJS.Platform = process.platform): string {
+  const resolved = path.resolve(filePath);
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function makeInstanceId(parts: Record<string, string>): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
+}
+
+export function mergeInstanceEnv(
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  overrides?: Record<string, string>,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
+  if (!overrides || Object.keys(overrides).length === 0) {
+    return baseEnv;
+  }
+  const merged: NodeJS.ProcessEnv = { ...baseEnv };
+  for (const [key, value] of Object.entries(overrides)) {
+    if (platform === 'win32') {
+      const lower = key.toLowerCase();
+      for (const existing of Object.keys(merged)) {
+        if (existing.toLowerCase() === lower && existing !== key) {
+          delete merged[existing];
+        }
+      }
+    }
+    merged[key] = value;
+  }
+  return merged;
+}
+
+function getDefaultCodexHome(env: NodeJS.ProcessEnv, homeDir: string): string {
+  return path.resolve(env.CODEX_HOME || path.join(homeDir, '.codex'));
+}
+
+async function codexExtraDirs(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Promise<string[]> {
+  const localAppData = env.LOCALAPPDATA ?? '';
   if (!localAppData) return [];
   const binDir = path.join(localAppData, 'OpenAI', 'Codex', 'bin');
   const dirs = [binDir];
-  if (process.platform !== 'win32') return dirs;
+  if (platform !== 'win32') return dirs;
   try {
     const entries = await fs.readdir(binDir, { withFileTypes: true });
     const subdirs = await Promise.all(
@@ -56,16 +121,16 @@ const AGENT_DEFS: AgentDef[] = [
     label: 'Antigravity',
     protocol: '反重力 CLI',
     bins: ['agy', 'antigravity'],
-    extraDirs: () => {
-      const home = os.homedir();
-      const localAppData = process.env.LOCALAPPDATA ?? '';
-      const bins = (process.env.PATH ?? '').split(path.delimiter)
+    extraDirs: (env, home, platform) => {
+      const localAppData = env.LOCALAPPDATA ?? '';
+      const pathEnv = env.PATH ?? env.Path ?? '';
+      const bins = pathEnv.split(path.delimiter)
         .filter(dir => path.isAbsolute(dir) && path.basename(dir).toLowerCase() === 'bin');
       return [
         path.join(home, '.local', 'bin'),
         ...(localAppData ? [path.join(localAppData, 'Programs', 'Antigravity', 'bin')] : []),
         // Portable Windows installs often live next to the shared tools/bin.
-        ...(process.platform === 'win32' ? bins.map(dir => path.resolve(dir, '..', 'antigravity', 'bin')) : []),
+        ...(platform === 'win32' ? bins.map(dir => path.resolve(dir, '..', 'antigravity', 'bin')) : []),
       ];
     },
     supported: true,
@@ -93,31 +158,334 @@ const AGENT_DEFS: AgentDef[] = [
   },
 ];
 
-let cachedModels: Partial<Record<LocalAgentKind, LocalAgentModelOption[]>> = {};
+let cachedModels: Record<string, LocalAgentModelOption[]> = {};
 
-async function findExecutables(names: string[], extraDirs: string[] = []): Promise<string[]> {
-  const pathEnv = process.env.PATH ?? process.env.Path ?? '';
+async function findExecutables(
+  names: string[],
+  extraDirs: string[] = [],
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string[]> {
+  const pathEnv = env.PATH ?? env.Path ?? '';
   const dirs = [...pathEnv.split(path.delimiter).filter(Boolean), ...extraDirs];
-  const suffixes = process.platform === 'win32' ? ['.exe', '.cmd', '.ps1', ''] : [''];
+  const suffixes = platform === 'win32' ? ['.exe', '.cmd', '.ps1', ''] : [''];
 
-  const candidates = dirs.flatMap(dir => names.flatMap(name => suffixes.map(ext =>
-    path.resolve(dir.replace(/^"|"$/g, ''), name + ext))));
-  const files = await Promise.all(candidates.map(file => fs.stat(file).then(stat => stat.isFile(), () => false)));
   const found: string[] = [];
   const seen = new Set<string>();
-  for (let i = 0; i < candidates.length; i++) {
-    if (!files[i]) continue;
-    const file = candidates[i];
-    const norm = process.platform === 'win32' ? file.toLowerCase() : file;
-    if (seen.has(norm)) continue;
-    seen.add(norm);
-    found.push(file);
+  const seenDirBin = new Set<string>();
+
+  for (const rawDir of dirs) {
+    const cleanDir = rawDir.replace(/^"|"$/g, '');
+    if (!cleanDir) continue;
+    const normDir = normalizePathKey(cleanDir, platform);
+    for (const name of names) {
+      const dirBinKey = `${normDir}\0${platform === 'win32' ? name.toLowerCase() : name}`;
+      if (seenDirBin.has(dirBinKey)) continue;
+      for (const ext of suffixes) {
+        const file = path.resolve(cleanDir, name + ext);
+        const isFile = await fs.stat(file).then(stat => stat.isFile(), () => false);
+        if (!isFile) continue;
+        seenDirBin.add(dirBinKey);
+        const real = await fs.realpath(file).catch(() => file);
+        const norm = normalizePathKey(real, platform);
+        if (!seen.has(norm)) {
+          seen.add(norm);
+          found.push(file);
+        }
+        break;
+      }
+    }
   }
   return found;
 }
 
-async function findExecutable(names: string[], extraDirs: string[] = []): Promise<string | null> {
-  return (await findExecutables(names, extraDirs))[0] ?? null;
+async function findExecutable(
+  names: string[],
+  extraDirs: string[] = [],
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | null> {
+  return (await findExecutables(names, extraDirs, env, platform))[0] ?? null;
+}
+
+interface PaseoProviderEntry {
+  providerKey: string;
+  label: string;
+  executable: string | null;
+  codexHome: string | null;
+}
+
+/**
+ * Read ONLY non-sensitive provider fields (enabled, extends, label, command[0], env.CODEX_HOME)
+ * from ~/.paseo/config.json. Never reads or propagates auth tokens or API keys.
+ */
+async function readPaseoProvidersForKind(
+  kind: LocalAgentKind,
+  options?: InstanceDetectionOptions,
+): Promise<PaseoProviderEntry[]> {
+  const homeDir = options?.homeDir ?? os.homedir();
+  const configPath = options?.paseoConfigPath ?? path.join(homeDir, '.paseo', 'config.json');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await fs.readFile(configPath, 'utf8'));
+  } catch {
+    return [];
+  }
+  const providers = (parsed as { agents?: { providers?: Record<string, unknown> } })?.agents?.providers;
+  if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return [];
+
+  const entries: PaseoProviderEntry[] = [];
+  for (const [providerKey, raw] of Object.entries(providers)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const rec = raw as Record<string, unknown>;
+    if (rec.enabled === false) continue;
+
+    const ext = typeof rec.extends === 'string' ? rec.extends.trim() : '';
+    const matchesKind = kind === 'codex'
+      ? ext === 'codex' || providerKey === 'codex' || providerKey.startsWith('codex-')
+      : providerKey === kind || ext === kind;
+    if (!matchesKind) continue;
+
+    const label = typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : providerKey;
+    const commandExe = Array.isArray(rec.command) && typeof rec.command[0] === 'string' && rec.command[0].trim()
+      ? path.resolve(rec.command[0].trim())
+      : null;
+
+    let codexHome: string | null = null;
+    if (kind === 'codex' && rec.env && typeof rec.env === 'object' && !Array.isArray(rec.env)) {
+      const rawCodexHome = (rec.env as Record<string, unknown>).CODEX_HOME;
+      if (typeof rawCodexHome === 'string' && rawCodexHome.trim()) {
+        codexHome = path.resolve(rawCodexHome.trim());
+      }
+    }
+
+    // For non-codex engines, only consider entries with an explicit distinct executable path.
+    if (kind !== 'codex' && !commandExe) continue;
+    // For codex, require either a CODEX_HOME or an explicit executable path.
+    if (kind === 'codex' && !codexHome && !commandExe) continue;
+
+    entries.push({ providerKey, label, executable: commandExe, codexHome });
+  }
+  return entries;
+}
+
+function formatExecutableLabel(baseLabel: string, executable: string, usedLabels: Set<string>): string {
+  const normalized = executable.replace(/\\/g, '/');
+  let hint: string;
+  if (/\/OpenAI\/Codex\/bin\//i.test(normalized)) {
+    hint = 'Desktop';
+  } else {
+    const parent = path.basename(path.dirname(executable));
+    const grandParent = path.basename(path.dirname(path.dirname(executable)));
+    hint = parent.toLowerCase() === 'bin' && grandParent ? grandParent : (parent || path.basename(executable));
+  }
+  let candidate = `${baseLabel} (${hint})`;
+  if (!usedLabels.has(candidate)) return candidate;
+  const parent = path.basename(path.dirname(executable));
+  candidate = `${baseLabel} (${parent}/${path.basename(executable)})`;
+  if (!usedLabels.has(candidate)) return candidate;
+  let idx = 2;
+  while (usedLabels.has(`${baseLabel} (${hint} #${idx})`)) idx++;
+  return `${baseLabel} (${hint} #${idx})`;
+}
+
+async function canonicalExecutableForDedup(kind: LocalAgentKind, executable: string, platform: NodeJS.Platform): Promise<string> {
+  let target = executable;
+  if (platform === 'win32') {
+    if (kind === 'claude') {
+      target = await resolveNativeWrapperExe(executable, [
+        path.join('node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
+      ]);
+    } else if (kind === 'opencode') {
+      target = await resolveNativeWrapperExe(executable, [
+        path.join('node_modules', 'opencode-ai', 'bin', 'opencode.exe'),
+      ]);
+    }
+  }
+  const real = await fs.realpath(target).catch(() => target);
+  return normalizePathKey(real, platform);
+}
+
+export async function detectLocalAgentInstances(
+  kind: LocalAgentKind,
+  options?: InstanceDetectionOptions,
+): Promise<ResolvedLocalAgentInstance[]> {
+  const def = AGENT_DEFS.find(entry => entry.kind === kind);
+  if (!def) return [];
+
+  const env = options?.env ?? process.env;
+  const homeDir = options?.homeDir ?? os.homedir();
+  const platform = options?.platform ?? process.platform;
+  const extra = kind === 'codex'
+    ? await codexExtraDirs(env, platform)
+    : [...(def.extraDirs?.(env, homeDir, platform) ?? [])];
+
+  const executables = await findExecutables(def.bins, extra, env, platform);
+  const defaultExe = executables[0] ?? null;
+  const paseoEntries = await readPaseoProvidersForKind(kind, options);
+  // A host started from a Paseo Codex turn can inherit the secondary profile.
+  // Keep the default and named profiles identical to a normal desktop launch.
+  const standardHome = path.join(homeDir, '.codex');
+  const inheritedProfile = kind === 'codex' && env.CODEX_THREAD_ID && env.CODEX_HOME &&
+    paseoEntries.some(entry => entry.providerKey !== 'codex' && entry.codexHome &&
+      normalizePathKey(entry.codexHome, platform) === normalizePathKey(env.CODEX_HOME!, platform)) &&
+    await fs.stat(standardHome).then(s => s.isDirectory(), () => false);
+  const defaultProfile = inheritedProfile
+    ? { codexHome: standardHome, env: { CODEX_HOME: standardHome } }
+    : {};
+  const defaultCodexHome = inheritedProfile ? standardHome : kind === 'codex' ? getDefaultCodexHome(env, homeDir) : '';
+  const defaultCodexHomeKey = defaultCodexHome ? normalizePathKey(defaultCodexHome, platform) : '';
+
+  const instances: ResolvedLocalAgentInstance[] = [];
+  const seenKey = new Set<string>();
+  const usedLabels = new Set<string>();
+
+  const instanceKey = async (exe: string, codexHome?: string) =>
+    `${await canonicalExecutableForDedup(kind, exe, platform)}\0${codexHome ? normalizePathKey(codexHome, platform) : defaultCodexHomeKey}`;
+
+  if (defaultExe) {
+    seenKey.add(await instanceKey(defaultExe));
+    usedLabels.add(def.label);
+    instances.push({
+      kind,
+      id: '',
+      label: def.label,
+      protocol: def.protocol,
+      executable: defaultExe,
+      ...defaultProfile,
+      installed: true,
+      supported: def.supported,
+      models: [],
+      defaultModel: null,
+    });
+  }
+
+  // Paseo provider instances (e.g. codex-plus with its own CODEX_HOME).
+  for (const entry of paseoEntries) {
+    const resolvedExe = entry.executable ?? defaultExe;
+    if (!resolvedExe) continue;
+    const exeOk = await fs.stat(resolvedExe).then(s => s.isFile(), () => false);
+    if (!exeOk) continue;
+
+    if (entry.codexHome) {
+      const homeOk = await fs.stat(entry.codexHome).then(s => s.isDirectory(), () => false);
+      if (!homeOk) continue;
+    }
+
+    const key = await instanceKey(resolvedExe, entry.codexHome ?? undefined);
+    if (seenKey.has(key)) continue;
+    seenKey.add(key);
+
+    const id = makeInstanceId({
+      engine: kind,
+      source: 'paseo',
+      provider: entry.providerKey,
+      executable: normalizePathKey(resolvedExe, platform),
+      codexHome: entry.codexHome ? normalizePathKey(entry.codexHome, platform) : '',
+    });
+    const label = !usedLabels.has(entry.label)
+      ? entry.label
+      : entry.providerKey === kind
+        ? formatExecutableLabel(entry.label, resolvedExe, usedLabels)
+        : `${entry.label} (${entry.providerKey})`;
+    usedLabels.add(label);
+
+    instances.push({
+      kind,
+      id,
+      label,
+      protocol: def.protocol,
+      executable: resolvedExe,
+      env: entry.codexHome ? { CODEX_HOME: entry.codexHome } : undefined,
+      codexHome: entry.codexHome ?? undefined,
+      installed: true,
+      supported: def.supported,
+      models: [],
+      defaultModel: null,
+    });
+  }
+
+  // Additional local executables for the same harness.
+  for (const exe of executables.slice(1)) {
+    const key = await instanceKey(exe);
+    if (seenKey.has(key)) continue;
+    seenKey.add(key);
+
+    const id = makeInstanceId({
+      engine: kind,
+      source: 'executable',
+      executable: normalizePathKey(exe, platform),
+    });
+    const label = formatExecutableLabel(def.label, exe, usedLabels);
+    usedLabels.add(label);
+
+    instances.push({
+      kind,
+      id,
+      label,
+      protocol: def.protocol,
+      executable: exe,
+      ...defaultProfile,
+      installed: true,
+      supported: def.supported,
+      models: [],
+      defaultModel: null,
+    });
+  }
+
+  return instances;
+}
+
+export async function detectAllInstances(
+  options?: InstanceDetectionOptions,
+): Promise<{ installed: Record<LocalAgentKind, boolean>; instances: LocalAgentInstance[] }> {
+  const perKind = await Promise.all(
+    LOCAL_AGENT_KINDS.map(async (kind) => {
+      const detected = await detectLocalAgentInstances(kind, options);
+      return { kind, detected };
+    }),
+  );
+  const installed = Object.fromEntries(
+    perKind.map(({ kind, detected }) => [kind, detected.length > 0]),
+  ) as Record<LocalAgentKind, boolean>;
+  const instances: LocalAgentInstance[] = perKind.flatMap(({ kind, detected }) =>
+    detected.map((inst) => ({ engine: kind, id: inst.id, label: inst.label })),
+  );
+  return { installed, instances };
+}
+
+export async function resolveLocalAgentInstance(
+  kind: LocalAgentKind,
+  nativeId?: string | null,
+  options?: InstanceDetectionOptions,
+): Promise<ResolvedLocalAgentInstance | null> {
+  const hasNativeId = nativeId !== undefined && nativeId !== null && nativeId !== '';
+  if (hasNativeId) {
+    if (typeof nativeId !== 'string' || !INSTANCE_ID_RE.test(nativeId)) {
+      throw new UnknownHarnessInstanceError(String(kind), String(nativeId));
+    }
+  }
+  const detected = await detectLocalAgentInstances(kind, options);
+  if (!hasNativeId) {
+    const def = detected.find((inst) => inst.id === '') ?? null;
+    if (!def) return null;
+    const env = options?.env ?? process.env;
+    const homeDir = options?.homeDir ?? os.homedir();
+    const models = kind === 'codex'
+      ? await loadCodexModels(def.codexHome, env, homeDir)
+      : cachedModels[`${kind}:${def.id}`] ?? [];
+    return { ...def, models };
+  }
+  const match = detected.find((inst) => inst.id === nativeId);
+  if (!match) {
+    throw new UnknownHarnessInstanceError(String(kind), nativeId);
+  }
+  const env = options?.env ?? process.env;
+  const homeDir = options?.homeDir ?? os.homedir();
+  const models = kind === 'codex'
+    ? await loadCodexModels(match.codexHome, env, homeDir)
+    : cachedModels[`${kind}:${match.id}`] ?? [];
+  return { ...match, models };
 }
 
 /** Resolve actual native .exe on Windows when PATH points to a npm .ps1/.cmd wrapper. */
@@ -151,8 +519,15 @@ export function codexLaunch(executable: string, args: string[], env = process.en
   return { command: executable, args, env, shell: false };
 }
 
-async function loadCodexModels(): Promise<LocalAgentModelOption[]> {
-  const homes = [process.env.CODEX_HOME, path.join(os.homedir(), '.codex')].filter(Boolean) as string[];
+async function loadCodexModels(
+  codexHome?: string,
+  env: NodeJS.ProcessEnv = process.env,
+  homeDir: string = os.homedir(),
+): Promise<LocalAgentModelOption[]> {
+  // Never fall back to another instance's CODEX_HOME when a specific codexHome is selected.
+  const homes = codexHome
+    ? [codexHome]
+    : [env.CODEX_HOME || path.join(homeDir, '.codex')];
   let configuredModel: string | null = null;
   for (const home of homes) {
     try {
@@ -191,9 +566,14 @@ async function loadCodexModels(): Promise<LocalAgentModelOption[]> {
   return list;
 }
 
-async function loadAntigravityModels(executable: string): Promise<LocalAgentModelOption[]> {
+async function loadAntigravityModels(
+  executable: string,
+  cacheKey = 'antigravity:',
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<LocalAgentModelOption[]> {
   try {
     const { stdout } = await execFileAsync(executable, ['models'], {
+      env,
       timeout: 12_000,
       windowsHide: true,
     });
@@ -205,16 +585,20 @@ async function loadAntigravityModels(executable: string): Promise<LocalAgentMode
       if (id?.trim()) list.push({ id: id.trim(), label: label?.trim() || id.trim() });
     }
     if (list.length > 0) {
-      cachedModels.antigravity = list;
+      cachedModels[cacheKey] = list;
       return list;
     }
   } catch {
     // fallback below
   }
-  return cachedModels.antigravity ?? [];
+  return cachedModels[cacheKey] ?? [];
 }
 
-async function loadOpenCodeModels(executable: string): Promise<LocalAgentModelOption[]> {
+async function loadOpenCodeModels(
+  executable: string,
+  cacheKey = 'opencode:',
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<LocalAgentModelOption[]> {
   try {
     const resolved = await resolveNativeWrapperExe(executable, [
       path.join('node_modules', 'opencode-ai', 'bin', 'opencode.exe'),
@@ -223,6 +607,7 @@ async function loadOpenCodeModels(executable: string): Promise<LocalAgentModelOp
     const cmd = isPs1 ? 'powershell.exe' : resolved;
     const args = isPs1 ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolved, 'models'] : ['models'];
     const { stdout } = await execFileAsync(cmd, args, {
+      env,
       timeout: 12_000,
       windowsHide: true,
     });
@@ -234,13 +619,13 @@ async function loadOpenCodeModels(executable: string): Promise<LocalAgentModelOp
       if (id) list.push({ id, label: id });
     }
     if (list.length > 0) {
-      cachedModels.opencode = list;
-      return cachedModels.opencode;
+      cachedModels[cacheKey] = list;
+      return cachedModels[cacheKey];
     }
   } catch {
     // fallback below
   }
-  return cachedModels.opencode ?? [];
+  return cachedModels[cacheKey] ?? [];
 }
 
 const nativeCodexPolicies = new Map<string, string[]>();
@@ -266,22 +651,48 @@ async function codexPolicies(executable: string) {
   }
 }
 
+// Only the running CLI knows the current account's catalog. Never merge stale cache
+// entries into a successful response or impose our own model/effort allowlist.
+export async function codexCatalog(call: (method: string, params: object) => Promise<any>) {
+  const rows = new Map<string, LocalAgentModelOption>();
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  let defaultModel: string | undefined;
+  do {
+    const page = await call('model/list', cursor ? { cursor } : {});
+    if (!Array.isArray(page?.data)) throw Error('Invalid Codex catalog');
+    for (const item of page.data) {
+      const id = item?.model || item?.id;
+      if (typeof id !== 'string' || !id || item.hidden || item.visibility === 'hide') continue;
+      if (item.isDefault) defaultModel = id;
+      const efforts = item.supportedReasoningEfforts?.map((o:any) =>
+        typeof o === 'string' ? o : o.reasoningEffort).filter(Boolean);
+      rows.set(id, { id, label: item.displayName || id, efforts,
+        defaultEffort: item.defaultReasoningEffort });
+    }
+    cursor = page.nextCursor;
+    if (!cursor || seen.has(cursor)) break;
+    seen.add(cursor);
+  } while (true);
+  return { models: [...rows.values()], defaultModel };
+}
+
 async function describeCodex(agent: LocalAgentInfo, cwd: string) {
   const { connectCodex } = await import('./codex-server.ts');
-  const server = await connectCodex(agent.executable!, cwd);
+  const instanceEnv = mergeInstanceEnv(process.env, agent.env);
+  const server = await connectCodex(agent.executable!, cwd, instanceEnv);
   try {
     const schema = codexPolicies(agent.executable!).catch(() => []);
-    const catalog = await server.call('model/list', {}).catch(() => null);
+    const catalog = await codexCatalog(server.call).catch(() => null);
     const native = await server.call('config/read', { cwd }).catch(() => null);
     const requirements = await server.call('configRequirements/read', {}).catch(() => null);
     const policies = await schema;
-    if (catalog?.data?.length) {
-      agent.models = catalog.data.map((model: { model: string; displayName: string; defaultReasoningEffort?: string; supportedReasoningEfforts: Array<{reasoningEffort: string}> }) =>
-        ({ id:model.model, label:model.displayName,
-          defaultEffort:(model.model === native?.config?.model ? native.config.model_reasoning_effort : undefined) ?? model.defaultReasoningEffort,
-          efforts:model.supportedReasoningEfforts?.map(option => option.reasoningEffort) }));
+    if (catalog) {
+      agent.models = catalog.models;
+      const selected = agent.models.find(m => m.id === native?.config?.model);
+      if (selected && native.config.model_reasoning_effort) selected.defaultEffort = native.config.model_reasoning_effort;
     }
-    agent.defaultModel = native?.config?.model ?? catalog?.data?.find((model: any) => model.isDefault)?.model ?? agent.defaultModel;
+    agent.defaultModel = native?.config?.model ?? catalog?.defaultModel ?? agent.defaultModel;
     const allowed = requirements?.requirements?.allowedApprovalPolicies;
     const policy = native?.config?.approval_policy;
     agent.nativeControls = [{
@@ -322,23 +733,20 @@ async function describeClaude(executable: string): Promise<NativeSelect[]> {
 
 export async function discoverLocalAgents(forceRefresh = false, cwd = process.cwd()): Promise<LocalAgentInfo[]> {
   const groups = await Promise.all(AGENT_DEFS.map(async (def): Promise<LocalAgentInfo[]> => {
-    if (def.kind === 'codex') {
-      const executables = await findExecutables(def.bins, await codexExtraDirs());
-      const models = await loadCodexModels();
-      if (executables.length === 0) {
-        return [{
-          kind: def.kind, label: def.label, protocol: def.protocol,
-          executable: null, installed: false, supported: def.supported, models, defaultModel: null,
-        }];
-      }
-      return executables.map((executable) => ({
+    const detected = await detectLocalAgentInstances(def.kind);
+    if (detected.length === 0) {
+      const models = def.kind === 'codex' ? await loadCodexModels() : cachedModels[`${def.kind}:`] ?? [];
+      return [{
         kind: def.kind, label: def.label, protocol: def.protocol,
-        executable, installed: true, supported: def.supported,
-        models: models.map((m) => ({ ...m })), defaultModel: null,
-      }));
+        executable: null, installed: false, supported: def.supported, models, defaultModel: null,
+      }];
     }
-    const agent = await resolveLocalAgent(def.kind);
-    return agent ? [agent] : [];
+    return Promise.all(detected.map(async (inst) => ({
+      ...inst,
+      models: def.kind === 'codex'
+        ? await loadCodexModels(inst.codexHome)
+        : cachedModels[`${def.kind}:${inst.id}`] ?? [],
+    })));
   }));
   const agents = groups.flat();
   await Promise.all(agents.map(async agent => {
@@ -349,8 +757,10 @@ export async function discoverLocalAgents(forceRefresh = false, cwd = process.cw
   if (forceRefresh) {
     await Promise.all(agents.map(async agent => {
       if (!agent?.executable) return;
-      if (agent.kind === 'antigravity') agent.models = await loadAntigravityModels(agent.executable);
-      if (agent.kind === 'opencode') agent.models = await loadOpenCodeModels(agent.executable);
+      const cacheKey = `${agent.kind}:${agent.id ?? ''}`;
+      const instanceEnv = mergeInstanceEnv(process.env, agent.env);
+      if (agent.kind === 'antigravity') agent.models = await loadAntigravityModels(agent.executable, cacheKey, instanceEnv);
+      if (agent.kind === 'opencode') agent.models = await loadOpenCodeModels(agent.executable, cacheKey, instanceEnv);
     }));
   }
   return agents;
@@ -360,7 +770,9 @@ export async function resolveLocalAgent(kind: LocalAgentKind, preferredExecutabl
   const def = AGENT_DEFS.find(entry => entry.kind === kind);
   if (!def) return null;
   const bundled: string[] = [];
-  const extra = kind === 'codex' ? await codexExtraDirs() : [...(def.extraDirs?.() ?? []), ...bundled];
+  const extra = kind === 'codex'
+    ? await codexExtraDirs()
+    : [...(def.extraDirs?.(process.env, os.homedir(), process.platform) ?? []), ...bundled];
   let executable: string | null = null;
   if (preferredExecutable) {
     const exists = await fs.stat(preferredExecutable).then(stat => stat.isFile(), () => false);
@@ -369,15 +781,35 @@ export async function resolveLocalAgent(kind: LocalAgentKind, preferredExecutabl
   if (!preferredExecutable) {
     executable = await findExecutable(def.bins, extra);
   }
-  const models = kind === 'codex' ? await loadCodexModels() : cachedModels[kind] ?? [];
+  const models = kind === 'codex' ? await loadCodexModels() : cachedModels[`${kind}:`] ?? [];
   return {kind, label:def.label, protocol:def.protocol, executable, installed:!!executable,
     supported:def.supported, models, defaultModel:null};
 }
 
-export async function listModels(kind:LocalAgentKind) {
-  const info = await resolveLocalAgent(kind);
+export async function listModels(
+  kind: LocalAgentKind,
+  nativeId?: string | null,
+  options?: InstanceDetectionOptions,
+) {
+  const info = await resolveLocalAgentInstance(kind, nativeId, options);
   if (!info?.executable) return [];
-  if (kind==='opencode') return loadOpenCodeModels(info.executable);
-  if (kind==='antigravity') return loadAntigravityModels(info.executable);
+  const baseEnv = options?.env ?? process.env;
+  const platform = options?.platform ?? process.platform;
+  const instanceEnv = mergeInstanceEnv(baseEnv, info.env, platform);
+  if (kind === 'codex') {
+    const { connectCodex } = await import('./codex-server.ts');
+    try {
+      const server = await connectCodex(info.executable, process.cwd(), instanceEnv, undefined, undefined, AbortSignal.timeout(10000));
+      try {
+        return (await codexCatalog(server.call)).models;
+      } finally { server.close(); }
+    } catch {
+      // Offline/older CLIs: use the instance's own local catalog, never a bundled list or another instance's CODEX_HOME.
+      return info.models ?? [];
+    }
+  }
+  const cacheKey = `${kind}:${info.id}`;
+  if (kind === 'opencode') return loadOpenCodeModels(info.executable, cacheKey, instanceEnv);
+  if (kind === 'antigravity') return loadAntigravityModels(info.executable, cacheKey, instanceEnv);
   return info.models ?? [];
 }
