@@ -362,11 +362,13 @@ class _SettingsState extends State<SettingsTab> {
     if (invite?.scheme != 'yourradar' ||
         invite?.host != 'pair' ||
         host == null ||
-        host.scheme != 'https' ||
-        host.userInfo.isNotEmpty ||
-        !host.host.endsWith('.ts.net') ||
         invite!.fragment.isEmpty) {
       throw '请使用电脑「主机连接」生成的邀请';
+    }
+    if (host.scheme != 'https' ||
+        host.userInfo.isNotEmpty ||
+        !host.host.endsWith('.ts.net')) {
+      throw '邀请需要 Tailscale HTTPS 地址（*.ts.net）。其他地址请用手动连接。';
     }
     final ok = await showDialog<bool>(
       context: context,
@@ -812,7 +814,7 @@ class _SettingsState extends State<SettingsTab> {
                                   const SizedBox(height: 6),
                                 ],
                                 info(
-                                  loc.text('在电脑上打开「设置 → 主机连接」，扫码或粘贴邀请即可连接。'),
+                                  loc.text('扫码或粘贴邀请需要 Tailscale HTTPS（*.ts.net）。请先让手机和主机加入同一 Tailscale 网络，再从主机生成邀请。'),
                                 ),
                                 const SizedBox(height: 12),
                                 Row(

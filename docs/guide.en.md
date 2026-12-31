@@ -17,7 +17,9 @@ Fresh installs keep automatic collection paused by default. Enable each layer wh
    - In **Settings → Models**, select a logged-in local CLI (**Codex / Claude Code / Cursor Agent**) or configure an API key via **OpenCode**.
    - Click the bird icon to edit **About Me** (`workspace/docs/ME.md`) with your projects and open questions—or just tell the agent in chat.
 4. **Connect Android**
+   - QR and pasted invites require Tailscale HTTPS (https://*.ts.net) and both devices on the same Tailscale network.
    - On Windows, open **Settings → Hosts → Connect another device** to generate a QR code (on Linux, run `yourradar-pair`). Scan on Android within 5 minutes (one-time invite).
+   - For other hosts, choose **Manual connection** and enter a trusted HTTPS URL and access token.
    - Devices on the same Tailscale account can also connect directly via hostname/IP and port.
 
 ---

@@ -823,6 +823,19 @@ def fetch_github_release(
                 break
         except urllib.error.HTTPError as exc:
             last_exc = exc
+            # Only a pinned, explicitly opted-in official Beta has a predictable
+            # asset name. Keep discovery, stable and custom repos on the API.
+            beta = re.fullmatch(r"v?(\d+\.\d+\.\d+-beta)", version)
+            if exc.code in (403, 429) and allow_prerelease and repo == DEFAULT_GITHUB_REPO and beta:
+                tag = "v" + beta[1]
+                name = f"Rovin-{beta[1]}-linux.tar.gz"
+                base = f"https://github.com/{repo}/releases/download/{tag}/"
+                release = {
+                    "tag_name": tag, "prerelease": True,
+                    "assets": [{"name": file, "browser_download_url": base + file}
+                               for file in (name, name + ".sha256")],
+                }
+                break
             if exc.code == 404 and cand != _candidate_release_tags(version)[-1]:
                 continue
             raise DeployError(f"查询 GitHub Release 失败（HTTP {exc.code}）：{api_url}") from exc
@@ -896,7 +909,8 @@ def fetch_github_release(
                 pass
 
     if not reused_cache:
-        dl_req = urllib.request.Request(download_url, headers=headers)
+        dl_headers = headers if download_url.startswith("https://api.github.com/") else {"User-Agent": headers["User-Agent"]}
+        dl_req = urllib.request.Request(download_url, headers=dl_headers)
         tmp_dl = cache_dir / f".dl-{secrets.token_hex(6)}.tmp"
         try:
             with _urlopen(dl_req, timeout=max(DEFAULT_TIMEOUT, 120)) as resp, tmp_dl.open("wb") as out:

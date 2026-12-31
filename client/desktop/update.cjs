@@ -312,7 +312,28 @@ async function checkForUpdates(opts = {}) {
         typeof res.headers?.get === "function"
           ? res.headers.get("x-ratelimit-remaining")
           : null;
-      const rateLimited = res.status === 429 || remaining === "0";
+      const rateLimited = res.status === 429 || remaining === "0" || !!res.headers?.get?.("retry-after");
+      // Atom omits GitHub's prerelease flag. Only Beta clients opt in.
+      if (apiUrl === GITHUB_RELEASES_API && (isPrereleaseVersion(currentVersion) || opts.includePrerelease)) {
+        try {
+          const feed = await fetchImpl(GITHUB_RELEASES_PAGE + ".atom", {
+            headers: { Accept: "application/atom+xml" },
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (feed.ok) {
+            // Use Rovin entry IDs, never links from the release notes.
+            const ids = /<entry>\s*<id>tag:github\.com,2008:Repository\/1516462854\/([vV]?[0-9A-Za-z.+-]{1,96})<\/id>/g;
+            const releases = Array.from((await feed.text()).matchAll(ids), ([, tag]) => ({
+              tag_name: tag,
+              html_url: GITHUB_RELEASES_PAGE + "/tag/" + tag,
+            }));
+            const result = evaluateReleases(releases, opts, checkedAt);
+            if (result.status !== "no-release") return { result, etag: "" };
+          }
+        } catch {
+          // Retain the original API error if GitHub's feed is unavailable.
+        }
+      }
       return {
         result: {
           status: "error",

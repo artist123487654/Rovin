@@ -13,14 +13,15 @@
 
 ## Windows Installer
 
-1. Download `Rovin-0.1.0-beta-windows-x64-setup.exe` from [Releases](https://github.com/artist123487654/Rovin/releases) and run it (bundles Python and Electron; no admin privileges required).
+1. Download `Rovin-0.1.1-beta-windows-x64-setup.exe` from [Releases](https://github.com/artist123487654/Rovin/releases) and run it (bundles Python and Electron; no admin privileges required).
 2. Open **Rovin Beta** from the desktop and verify the local host connection in **Settings** (or run `Test-NetConnection 127.0.0.1 -Port 18787 -InformationLevel Quiet` in PowerShell; expect `True`).
 3. Closing the window keeps the local host running for mobile devices. To exit completely, click **Stop Rovin Host** in the Start Menu.
 
 ## Android Client
 
-1. Download and install `Rovin-0.1.0-beta-universal.apk` from [Releases](https://github.com/artist123487654/Rovin/releases).
-2. On desktop, open **Settings → Hosts → Connect another device** to generate a QR code (on Linux, run `yourradar-pair`), then scan it in Android. Devices on the same Tailscale account can also connect directly by hostname/IP and port.
+1. Download and install `Rovin-0.1.1-beta-universal.apk` from [Releases](https://github.com/artist123487654/Rovin/releases).
+2. QR and pasted invites require Tailscale HTTPS (https://*.ts.net) and both devices on the same Tailscale network. On desktop, open **Settings → Hosts → Connect another device** to generate a QR code (on Linux, run `yourradar-pair`), then scan it in Android. Devices on the same Tailscale account can also connect directly by hostname/IP and port.
+3. For other hosts, choose **Manual connection** and enter a trusted HTTPS URL and access token.
 
 ## Linux Host
 
@@ -57,6 +58,7 @@ Start with `%LOCALAPPDATA%\Rovin\app\Rovin.cmd`. Use `-DataDir` for a custom dat
 2. **In-place upgrade**: Run the new EXE on Windows, install the new APK on Android, or run from the new source root:
    - Windows source: `powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action upgrade -Source .`
    - Linux system service: `sudo bash deploy/install-server.sh upgrade --source "$PWD"` (drop `sudo` and add `--user` for user mode)
+   - Linux user install from the published Beta archive: `bash deploy/install-server.sh upgrade --user --version v0.1.1-beta --allow-prerelease`
 3. **Cross-machine migration**: Stop both hosts and copy the full old data directory into the new host's empty data directory. On Windows, API keys are encrypted with Windows DPAPI, so re-enter your API key in Settings after moving machines or accounts.
 4. **Source snapshot backup / restore**:
    - Windows: `deploy\install-windows.ps1 -Action backup -Output .\rovin.tar.gz` / `-Action restore -BackupFile .\rovin.tar.gz -Sha256 .\rovin.tar.gz.sha256 -Force`

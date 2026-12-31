@@ -1,6 +1,14 @@
-# Rovin 0.1.0 Beta
+# Release notes
 
 > [简体中文](changelog.md)
+
+## Rovin 0.1.1 Beta
+
+- Windows and Android Beta clients fall back to GitHub’s public release feed when the API rate limit is reached. The fallback opens the release page.
+- Android explains the Tailscale HTTPS requirement before scanning or pasting an invite and points to manual connection for other hosts.
+- Linux checks the HTTPS forwarding target before generating an invite. Pinned Beta upgrades can use the published archive and checksum when the API is throttled.
+
+## Rovin 0.1.0 Beta
 
 First public beta release. Ships Windows desktop installer & source deploy, Linux self-hosted host, and Android universal APK.
 

@@ -17,7 +17,9 @@
    - 在「设置 → 模型」选用主机已登录的 **Codex / Claude Code / Cursor Agent**，或通过 **OpenCode** 填入 API Key。
    - 点击左上角小鸟图标打开 **「关于我」**（`workspace/docs/ME.md`），写下你的项目与长期关注问题（也可直接在侧栏告诉 Agent 帮写）。
 4. **连接手机（Android）**
+   - 扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。
    - Windows 打开「设置 → 主机连接 → 连接其他设备」生成二维码（Linux 运行 `yourradar-pair`），5 分钟内用手机扫码即可（一次性有效）。
+   - 其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
    - 同一 Tailscale 账号设备也可直接填写主机名或 Tailscale IP 与端口连接。
 
 ---

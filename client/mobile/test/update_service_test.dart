@@ -56,6 +56,51 @@ class _TestMobileController extends MobileController {
 }
 
 void main() {
+  test('Beta falls back to Rovin Atom entries on GitHub throttling', () async {
+    SharedPreferences.setMockInitialValues({});
+    final urls = <String>[];
+    final ctrl = UpdateController(
+      currentVersionOverride: '0.1.0-beta',
+      httpClient: MockClient((request) async {
+        urls.add(request.url.toString());
+        if (request.url.host == 'api.github.com') {
+          return http.Response('', 403, headers: {'x-ratelimit-remaining': '0'});
+        }
+        return http.Response(
+          '<feed><entry>\n<id>tag:github.com,2008:Repository/1516462854/v0.1.1-beta</id>'
+          '<link href="https://example.org/evil.apk"/></entry>'
+          '<entry><id>tag:github.com,2008:Repository/1/v9.0.0</id></entry></feed>',
+          200,
+        );
+      }),
+    );
+    final result = await ctrl.checkForUpdates(manual: true);
+    expect(urls, [githubReleasesApi, '$githubReleasesPage.atom']);
+    expect(result.status, UpdateStatus.updateAvailable);
+    expect(result.effectiveDownloadUrl, '$githubReleasesPage/tag/v0.1.1-beta');
+    expect((await ctrl.checkForUpdates()).latestVersion, '0.1.1-beta');
+    expect(urls.length, 2);
+    ctrl.dispose();
+  });
+
+  test('invalid feed preserves API error and throttling', () async {
+    SharedPreferences.setMockInitialValues({});
+    var calls = 0;
+    final ctrl = UpdateController(
+      currentVersionOverride: '0.1.0-beta',
+      httpClient: MockClient((request) async {
+        calls++;
+        return request.url.host == 'api.github.com'
+            ? http.Response('', 429)
+            : http.Response('<html>no releases</html>', 200);
+      }),
+    );
+    expect((await ctrl.checkForUpdates(manual: true)).status, UpdateStatus.error);
+    expect((await ctrl.checkForUpdates(manual: true)).status, UpdateStatus.error);
+    expect(calls, 2);
+    ctrl.dispose();
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('compareSemver follows SemVer 2.0.0 precedence', () {

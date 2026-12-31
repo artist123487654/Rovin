@@ -373,6 +373,34 @@ class TestDeploy(unittest.TestCase):
         with self.assertRaises(deploy.DeployError):
             deploy.restore_data_dir(tampered, self.tmp / "restore_target", force=True)
 
+    def test_rate_limited_official_beta_requires_checksum_and_opt_in(self):
+        import hashlib
+
+        body = b"fixture"
+        name = "Rovin-0.1.1-beta-linux.tar.gz"
+        url = f"https://github.com/artist123487654/Rovin/releases/download/v0.1.1-beta/{name}"
+        digest = hashlib.sha256(body).hexdigest()
+
+        def limited(req, **kwargs):
+            if req.full_url.startswith("https://api.github.com/"):
+                raise urllib.error.HTTPError(req.full_url, 403, "rate limited", {}, None)
+            self.assertIsNone(req.get_header("Authorization"))
+            if req.full_url == url + ".sha256":
+                return _FakeHTTPResponse(f"{digest}  {name}".encode())
+            self.assertEqual(req.full_url, url)
+            return _FakeHTTPResponse(body)
+
+        with patch.object(deploy, "_urlopen", side_effect=limited), patch.dict(os.environ, GH_TOKEN="fixture"):
+            opts = dict(version="v0.1.1-beta", cache_dir=self.tmp / "limited")
+            with self.assertRaises(deploy.DeployError):
+                deploy.fetch_github_release(**opts)
+            fetched = deploy.fetch_github_release(**opts, allow_prerelease=True)
+            self.assertTrue(fetched["verified_checksum"])
+            self.assertEqual(fetched["archive"].read_bytes(), body)
+            digest = "f" * 64
+            with self.assertRaises(deploy.DeployError):
+                deploy.fetch_github_release(**opts, allow_prerelease=True)
+
     def test_pinned_github_release_download_checksum_and_cache_reuse(self):
         self.assertEqual(deploy.DEFAULT_GITHUB_REPO, "artist123487654/Rovin")
         # Build a clean zip archive simulating a GitHub Release asset for artist123487654/Rovin v1.7.0

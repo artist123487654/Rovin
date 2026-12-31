@@ -246,17 +246,17 @@ See [Data & Privacy](docs/privacy.en.md) for full details.
 
 ## Quick Start
 
-Current release: **v0.1.0 Beta** · Download from [GitHub Releases](https://github.com/artist123487654/Rovin/releases).
+Current release: **v0.1.1 Beta** · Download from [GitHub Releases](https://github.com/artist123487654/Rovin/releases).
 
 <table width="100%">
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      Run <code>Rovin-0.1.0-beta-windows-x64-setup.exe</code>. Bundles Python and Electron—no external runtime needed.
+      Run <code>Rovin-0.1.1-beta-windows-x64-setup.exe</code>. Bundles Python and Electron—no external runtime needed.
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      Install <code>Rovin-0.1.0-beta-universal.apk</code> and scan the pairing QR code from your Windows or Linux host.
+      Install <code>Rovin-0.1.1-beta-universal.apk</code> and scan an invite on the same Tailscale network, or connect manually with an HTTPS URL and token.
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>

@@ -262,3 +262,37 @@ test("createUpdater persists cache throttling, ignored version, and safe release
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("Beta uses only this repository's Atom entry IDs when GitHub throttles", async () => {
+  for (const status of [403, 429]) {
+    const urls = [];
+    const { result, etag } = await checkForUpdates({
+      currentVersion: "0.1.0-beta",
+      fetchFn: async (url, init) => {
+        urls.push(url);
+        if (url === GITHUB_RELEASES_API)
+          return new Response("", { status, headers: { "x-ratelimit-remaining": "0" } });
+        assert.equal(init.headers.Accept, "application/atom+xml");
+        return new Response(
+          '<feed><entry>\n<id>tag:github.com,2008:Repository/1516462854/v0.1.1-beta</id>' +
+          '<link href="https://example.com/evil"/></entry>' +
+          '<entry><id>tag:github.com,2008:Repository/99/v9.0.0</id></entry></feed>',
+        );
+      },
+    });
+    assert.deepEqual(urls, [GITHUB_RELEASES_API, GITHUB_RELEASES_PAGE + ".atom"]);
+    assert.equal(result.status, "update-available");
+    assert.equal(result.releaseUrl, GITHUB_RELEASES_PAGE + "/tag/v0.1.1-beta");
+    assert.equal(etag, "");
+  }
+});
+
+test("an unusable feed does not claim the Beta is up to date", async () => {
+  const { result } = await checkForUpdates({
+    currentVersion: "0.1.0-beta",
+    fetchFn: async (url) => url === GITHUB_RELEASES_API
+      ? new Response("", { status: 429 })
+      : new Response("<html>no releases</html>"),
+  });
+  assert.equal(result.status, "error");
+});

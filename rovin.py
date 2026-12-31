@@ -128,6 +128,66 @@ def _read_env_token():
     return ""
 
 
+def _pair_host_url(local_url, https_port):
+    ts_bin = shutil.which("tailscale") or (
+        r"C:\Program Files\Tailscale\tailscale.exe" if os.name == "nt" else ""
+    )
+    if not ts_bin or not Path(ts_bin).exists():
+        print("错误：未检测到 Tailscale，请先安装并登录 Tailscale。", file=sys.stderr)
+        return None
+    try:
+        status_out = subprocess.check_output([ts_bin, "status", "--json"], text=True, timeout=8, stderr=subprocess.PIPE)
+        net = json.loads(status_out)
+    except Exception as exc:
+        print(f"错误：读取 Tailscale 状态失败：{exc}", file=sys.stderr)
+        return None
+    dns = (net.get("Self") or {}).get("DNSName", "").rstrip(".")
+    if not (net.get("Self") or {}).get("Online") or not dns:
+        print("错误：Tailscale 未在线，请先运行 tailscale up 登录。", file=sys.stderr)
+        return None
+    if not dns.endswith(".ts.net"):
+        print("错误：配对需要 Tailscale HTTPS 域名（*.ts.net）。", file=sys.stderr)
+        return None
+
+    port = str(https_port)
+    address = f"{dns}:{port}"
+
+    def serve_status():
+        raw = subprocess.check_output(
+            [ts_bin, "serve", "status", "--json"], text=True, timeout=8, stderr=subprocess.PIPE,
+        )
+        return json.loads(raw) or {}
+
+    def matches(state):
+        web = (state.get("Web") or {}).get(address) or {}
+        proxy = ((web.get("Handlers") or {}).get("/") or {}).get("Proxy", "")
+        tcp = (state.get("TCP") or {}).get(port) or {}
+        return tcp.get("HTTPS") and proxy.rstrip("/") == local_url
+
+    try:
+        state = serve_status()
+        if (state.get("AllowFunnel") or {}).get(address):
+            print("错误：该端口已启用公网 Funnel，请用 --https-port 指定其他端口。", file=sys.stderr)
+            return None
+        if not matches(state):
+            configs = [state, *(state.get("Foreground") or {}).values()]
+            if any(port in (cfg.get("TCP") or {}) for cfg in configs):
+                print("错误：Tailscale 转发端口已占用，请用 --https-port 指定其他端口。", file=sys.stderr)
+                return None
+            subprocess.run(
+                [ts_bin, "serve", "--bg", f"--https={port}", local_url],
+                check=True, capture_output=True, timeout=12,
+            )
+            state = serve_status()
+            if not matches(state) or (state.get("AllowFunnel") or {}).get(address):
+                print("错误：未确认到本机 Rovin 的 HTTPS 转发，请检查 tailscale serve status。", file=sys.stderr)
+                return None
+    except (subprocess.SubprocessError, OSError, ValueError, AttributeError, TypeError):
+        print("错误：Tailscale Serve 不可用，请检查 HTTPS 设置、运行权限和 tailscale serve status。", file=sys.stderr)
+        return None
+    return f"https://{address}"
+
+
 def pair_cli(argv):
     import urllib.request
     import urllib.parse
@@ -141,6 +201,10 @@ def pair_cli(argv):
         print("错误：未找到 YOURRADAR_TOKEN。请先设置环境变量或通过 install-server.sh 部署。", file=sys.stderr)
         return 1
     local_url = f"http://127.0.0.1:{a.port}"
+    if not a.revoke:
+        host_url = _pair_host_url(local_url, a.https_port)
+        if not host_url:
+            return 1
     endpoint = "/v1/control/revoke" if a.revoke else "/v1/control/invite"
     req = urllib.request.Request(
         local_url + endpoint,
@@ -157,37 +221,13 @@ def pair_cli(argv):
     if a.revoke:
         print("已撤销所有已配对设备。")
         return 0
-    ts_bin = shutil.which("tailscale") or (
-        r"C:\Program Files\Tailscale\tailscale.exe" if os.name == "nt" else ""
-    )
-    if not ts_bin or not Path(ts_bin).exists():
-        print("错误：未检测到 Tailscale，请先安装并登录 Tailscale。", file=sys.stderr)
-        return 1
-    try:
-        status_out = subprocess.check_output([ts_bin, "status", "--json"], text=True, timeout=8)
-        net = json.loads(status_out)
-    except Exception as exc:
-        print(f"错误：读取 Tailscale 状态失败：{exc}", file=sys.stderr)
-        return 1
-    dns = (net.get("Self") or {}).get("DNSName", "").rstrip(".")
-    if not (net.get("Self") or {}).get("Online") or not dns:
-        print("错误：Tailscale 未在线，请先运行 tailscale up 登录。", file=sys.stderr)
-        return 1
-    subprocess.run(
-        [ts_bin, "serve", "--bg", f"--https={a.https_port}", local_url],
-        check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=12,
-    )
-    host_url = f"https://{dns}:{a.https_port}"
     invite = f"yourradar://pair?host={urllib.parse.quote(host_url, safe='')}#{result['code']}"
     print("\nRovin 配对邀请（一次性，5 分钟内有效）：\n")
     print(f"  {invite}\n")
     qrencode = shutil.which("qrencode")
     if qrencode:
         subprocess.run([qrencode, "-t", "ANSIUTF8", "-m", "2", invite], check=False)
-    print("手机端：设置 → 主机管理 → 扫码或粘贴上方邀请链接")
+    print("手机端：加入同一 Tailscale 网络后，在设置 → 主机管理扫码或粘贴邀请")
     print("桌面端：顶部主机按钮 → 粘贴上方邀请链接\n")
     return 0
 

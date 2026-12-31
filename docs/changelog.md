@@ -1,6 +1,14 @@
-# Rovin 0.1.0 Beta
+# 版本记录
 
 > [English](changelog.en.md)
+
+## Rovin 0.1.1 Beta
+
+- Windows 和 Android 的 Beta 版遇到 GitHub API 限流时，改查公开发布订阅，点击更新可打开对应版本的下载页。
+- Android 在扫码和粘贴邀请前说明 Tailscale HTTPS 要求，其他主机可用地址和令牌手动连接。
+- Linux 确认 HTTPS 转发指向本机 Rovin 后才生成邀请。指定 Beta 版本升级时，遇到限流可直接下载发布归档并校验。
+
+## Rovin 0.1.0 Beta
 
 首个公开测试候选版本。Windows 提供源码桌面端，Linux 提供自托管主机，Android 提供通用 APK。
 

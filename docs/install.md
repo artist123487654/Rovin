@@ -13,14 +13,15 @@
 
 ## Windows 安装版
 
-1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.0-beta-windows-x64-setup.exe` 并双击安装（内置 Python 与 Electron，无需管理员权限）。
+1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.1-beta-windows-x64-setup.exe` 并双击安装（内置 Python 与 Electron，无需管理员权限）。
 2. 打开桌面 **Rovin Beta**，在「设置」确认已连接本地主机（或 PowerShell 验证：`Test-NetConnection 127.0.0.1 -Port 18787 -InformationLevel Quiet` 返回 `True`）。
 3. 关掉窗口后主机仍在后台运行以供手机连接；彻底退出请点开始菜单 **「停止 Rovin 主机」**。
 
 ## Android 客户端
 
-1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.0-beta-universal.apk` 安装。
-2. 在电脑「设置 → 主机连接 → 连接其他设备」生成二维码（Linux 运行 `yourradar-pair`），手机扫码即可。同一 Tailscale 账号设备也可直连主机名/IP 与端口。
+1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.1-beta-universal.apk` 安装。
+2. 扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。在电脑「设置 → 主机连接 → 连接其他设备」生成二维码（Linux 运行 `yourradar-pair`），手机扫码即可。同一 Tailscale 账号设备也可直连主机名/IP 与端口。
+3. 其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
 
 ## Linux 主机
 
@@ -57,6 +58,7 @@ powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action inst
 2. **原地升级**：Windows 直接装新版 EXE；Android 直接装新版 APK；源码版在新版目录运行：
    - Windows：`powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action upgrade -Source .`
    - Linux 系统服务：`sudo bash deploy/install-server.sh upgrade --source "$PWD"`（用户模式去掉 `sudo` 加 `--user`）
+   - Linux 用户模式从发布归档升级：`bash deploy/install-server.sh upgrade --user --version v0.1.1-beta --allow-prerelease`
 3. **跨机迁移**：两边停机后，把旧数据目录完整复制到新主机的空数据目录即可。Windows 下模型密钥受当前账户 DPAPI 保护，换机或换账户后需在设置里重新填一次 API Key。
 4. **源码版快照备份 / 恢复**：
    - Windows：`deploy\install-windows.ps1 -Action backup -Output .\rovin.tar.gz` / `-Action restore -BackupFile .\rovin.tar.gz -Sha256 .\rovin.tar.gz.sha256 -Force`

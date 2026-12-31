@@ -67,7 +67,8 @@
 ### C. Android 客户端
 
 1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-<ver>-universal.apk` 并安装。
-2. 在运行中的主机生成一次性配对邀请（Windows「设置 → 主机连接 → 连接其他设备」，或 Linux 运行 `yourradar-pair`），5 分钟内用手机扫码或粘贴。
+2. 扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
+   在运行中的主机生成一次性配对邀请（Windows「设置 → 主机连接 → 连接其他设备」，或 Linux 运行 `yourradar-pair`），5 分钟内用手机扫码或粘贴。
 3. **验收标准**：手机端显示与主机一致的主机名和订阅/新闻内容。
 
 ---

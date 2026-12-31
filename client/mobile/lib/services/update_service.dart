@@ -13,7 +13,7 @@ const String githubReleasesApi =
     'https://api.github.com/repos/$githubReleaseRepo/releases?per_page=20';
 const String githubReleasesPage =
     'https://github.com/$githubReleaseRepo/releases';
-const String fallbackAppVersion = '0.1.0-beta';
+const String fallbackAppVersion = '0.1.1-beta';
 
 class ParsedSemver {
   const ParsedSemver({
@@ -191,6 +191,22 @@ class GitHubReleaseItem {
       assets: assets,
     );
   }
+}
+
+// GitHub's Atom feed has no draft/prerelease flags. Use it only for Beta
+// clients and derive links from this repository's entry IDs, never HTML.
+List<GitHubReleaseItem> parseReleaseFeed(String feed) {
+  final ids = RegExp(
+    r'<entry>\s*<id>tag:github\.com,2008:Repository/1516462854/'
+    r'([vV]?[0-9A-Za-z.+-]{1,96})</id>',
+  );
+  return [
+    for (final match in ids.allMatches(feed))
+      GitHubReleaseItem(
+        tagName: match[1]!,
+        htmlUrl: '$githubReleasesPage/tag/${match[1]}',
+      ),
+  ];
 }
 
 /// Picks the latest formal GitHub Release by SemVer 2.0.0.
@@ -662,7 +678,24 @@ class UpdateController extends ChangeNotifier {
         return out;
       }
 
+      final releases = <GitHubReleaseItem>[];
       if (res.statusCode == 403 || res.statusCode == 429) {
+        if (isPrereleaseVersion(_currentVersion) && _apiUrl == githubReleasesApi) {
+          try {
+            final feed = await _httpClient
+                .get(Uri.parse('$githubReleasesPage.atom'),
+                    headers: {'Accept': 'application/atom+xml'})
+                .timeout(requestTimeout);
+            if (feed.statusCode == 200) {
+              releases.addAll(parseReleaseFeed(utf8.decode(feed.bodyBytes)));
+              if (selectLatestRelease(releases, _currentVersion) != null) {
+                return await _evaluate(releases, manual, checkedAtMs);
+              }
+            }
+          } catch (_) {
+            // Preserve the API backoff when the feed is also unavailable.
+          }
+        }
         await _recordRateLimit(res.headers, checkedAtMs);
         final out = UpdateCheckResult(
           status: UpdateStatus.error,
@@ -688,7 +721,6 @@ class UpdateController extends ChangeNotifier {
       final decoded = jsonDecode(
         utf8.decode(res.bodyBytes, allowMalformed: true),
       );
-      final releases = <GitHubReleaseItem>[];
       if (decoded is List) {
         for (final entry in decoded) {
           if (entry is Map<String, dynamic>) {
@@ -697,67 +729,7 @@ class UpdateController extends ChangeNotifier {
         }
       }
 
-      final latest = selectLatestRelease(releases, _currentVersion);
-      if (latest == null) {
-        final out = UpdateCheckResult(
-          status: UpdateStatus.upToDate,
-          currentVersion: _currentVersion,
-          checkedAtMs: checkedAtMs,
-          noPublicRelease: true,
-        );
-        await _persistSuccess(out);
-        _result = out;
-        return out;
-      }
-
-      final latestVersion = normalizeVersion(latest.tagName);
-      final hasNewer = compareSemver(latestVersion, _currentVersion) > 0;
-      final releaseUrl = pickReleasePageUrl(latest);
-      final downloadUrl = pickDownloadUrl(latest);
-      final isPre = latest.prerelease || isPrereleaseVersion(latest.tagName);
-
-      if (!hasNewer) {
-        final out = UpdateCheckResult(
-          status: UpdateStatus.upToDate,
-          currentVersion: _currentVersion,
-          checkedAtMs: checkedAtMs,
-          latestVersion: latestVersion,
-          tagName: latest.tagName,
-          releaseName: latest.name.isNotEmpty ? latest.name : latest.tagName,
-          releaseUrl: releaseUrl,
-          publishedAt: latest.publishedAt,
-          prerelease: isPre,
-        );
-        await _persistSuccess(out);
-        _result = out;
-        return out;
-      }
-
-      final isIgnored =
-          _ignoredVersion != null &&
-          normalizeVersion(_ignoredVersion!) == latestVersion;
-      final status =
-          (isIgnored && !manual)
-              ? UpdateStatus.ignored
-              : UpdateStatus.updateAvailable;
-      final out = UpdateCheckResult(
-        status: status,
-        currentVersion: _currentVersion,
-        checkedAtMs: checkedAtMs,
-        latestVersion: latestVersion,
-        tagName: latest.tagName,
-        releaseName: latest.name.isNotEmpty ? latest.name : latest.tagName,
-        releaseNotes: latest.body,
-        releaseUrl: releaseUrl,
-        downloadUrl: downloadUrl,
-        publishedAt: latest.publishedAt,
-        prerelease: isPre,
-        ignored: isIgnored,
-      );
-      await _persistSuccess(out);
-      if (!isIgnored) _bannerDismissed = false;
-      _result = out;
-      return out;
+      return await _evaluate(releases, manual, checkedAtMs);
     } catch (err) {
       final offline = isOfflineOrNetworkError(err);
       final out = UpdateCheckResult(
@@ -772,6 +744,74 @@ class UpdateController extends ChangeNotifier {
       _checking = false;
       _notify();
     }
+  }
+
+  Future<UpdateCheckResult> _evaluate(
+    List<GitHubReleaseItem> releases,
+    bool manual,
+    int checkedAtMs,
+  ) async {
+    final latest = selectLatestRelease(releases, _currentVersion);
+    if (latest == null) {
+      final out = UpdateCheckResult(
+        status: UpdateStatus.upToDate,
+        currentVersion: _currentVersion,
+        checkedAtMs: checkedAtMs,
+        noPublicRelease: true,
+      );
+      await _persistSuccess(out);
+      _result = out;
+      return out;
+    }
+
+    final latestVersion = normalizeVersion(latest.tagName);
+    final hasNewer = compareSemver(latestVersion, _currentVersion) > 0;
+    final releaseUrl = pickReleasePageUrl(latest);
+    final downloadUrl = pickDownloadUrl(latest);
+    final isPre = latest.prerelease || isPrereleaseVersion(latest.tagName);
+
+    if (!hasNewer) {
+      final out = UpdateCheckResult(
+        status: UpdateStatus.upToDate,
+        currentVersion: _currentVersion,
+        checkedAtMs: checkedAtMs,
+        latestVersion: latestVersion,
+        tagName: latest.tagName,
+        releaseName: latest.name.isNotEmpty ? latest.name : latest.tagName,
+        releaseUrl: releaseUrl,
+        publishedAt: latest.publishedAt,
+        prerelease: isPre,
+      );
+      await _persistSuccess(out);
+      _result = out;
+      return out;
+    }
+
+    final isIgnored =
+        _ignoredVersion != null &&
+        normalizeVersion(_ignoredVersion!) == latestVersion;
+    final status =
+        (isIgnored && !manual)
+            ? UpdateStatus.ignored
+            : UpdateStatus.updateAvailable;
+    final out = UpdateCheckResult(
+      status: status,
+      currentVersion: _currentVersion,
+      checkedAtMs: checkedAtMs,
+      latestVersion: latestVersion,
+      tagName: latest.tagName,
+      releaseName: latest.name.isNotEmpty ? latest.name : latest.tagName,
+      releaseNotes: latest.body,
+      releaseUrl: releaseUrl,
+      downloadUrl: downloadUrl,
+      publishedAt: latest.publishedAt,
+      prerelease: isPre,
+      ignored: isIgnored,
+    );
+    await _persistSuccess(out);
+    if (!isIgnored) _bannerDismissed = false;
+    _result = out;
+    return out;
   }
 
   Future<void> _recordRateLimit(Map<String, String> headers, int nowMs) async {
