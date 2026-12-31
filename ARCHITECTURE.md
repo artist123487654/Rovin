@@ -17,7 +17,7 @@ Agent 使用独立上下文。OpenCode API 模式通过短时本机凭据转发�
 
 ## 文件的生命周期
 
-桌面版双击 `Rovin.cmd`，命令行使用 `rovin.py`。`start.cmd` 和 `yourradar.py` 兼容原有启动方式。保留 `YOURRADAR_HOME`、`.yourradar` 和 Android 包名的历史命名，旧用户可以继续使用原有数据。Windows 默认数据目录在当前用户的家目录，系统服务路径见安装指南。
+Windows 源码部署双击 `Rovin.cmd`，命令行使用 `rovin.py`。`start.cmd` 和 `yourradar.py` 兼容原有启动方式。源码部署沿用 `YOURRADAR_HOME` 和 `.yourradar`。Windows 安装版有独立的启动器和数据目录，见[安装表](docs/install.md)。
 
 - `core/docs/`、`core/AGENTS.md`、`core/skills/` 是种子文件。初始化得到 `workspace/`，下次启动保留用户改动。更新内置 Skill 时，在 `rovin.py` 添加上一版原文的 SHA-256 指纹（UTF-8、换行统一 LF）。只升级识别出来的旧模板。
 - `workspace/bin` 由启动器生成。Agent 在工作区调用 `radar` 和 `runtime`。开发时可以用 `python rovin.py radar ...` 或 `python rovin.py runtime ...` 调用同一入口。
@@ -48,5 +48,8 @@ node --test core/harness/opencode-runtime.test.ts client/desktop/update.test.cjs
 - 新语种要在未连接、已连接、冷启动和主机切换后分别检查，覆盖小窗口、移动端大字号、时间与计数为 0、1 和多条的场景。
 
 ## 发布前
+
+[Windows 更新检查](docs/desktop-update.md) · [Android 构建与签名](docs/mobile-update.md) · [资源测试](docs/volume.md)
+
 
 统一桌面 package.json 与锁文件、移动 pubspec 和正式标签的语义版本。Android 还需要递增构建号并沿用签名。先备份旧环境，验证升级和恢复，再创建与版本号对应的 GitHub Release（首发 `v0.1.0-beta` 标记为预发布）。个人调试签名的 APK 不用于公开发布。不要提交主机数据、令牌、证书或签名配置。
