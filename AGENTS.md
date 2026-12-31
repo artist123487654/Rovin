@@ -35,7 +35,7 @@
 ### A. Windows 10/11 x64（优先推荐安装版）
 
 1. **检查旧版**：若已存在 `%LOCALAPPDATA%\Rovin\Data` 或 `%USERPROFILE%\.yourradar`，先停止运行中的主机并备份该目录。
-2. **下载并校验**：从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载对应版本的 `Rovin-<ver>-windows-x64-setup.exe` 与 `Installers-SHA256.txt`，按 [docs/install.md](docs/install.md#校验安装包可选但推荐) 校验 SHA-256。
+2. **下载并校验**：从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载对应版本的 `Rovin-<ver>-windows-x64-setup.exe` 与 `Installers-SHA256.txt`，按 [docs/install.md](docs/install.md) 校验 SHA-256。
 3. **执行安装**：运行安装程序（内置 Python 与 Electron，无需额外依赖）。
 4. **验收标准（Definition of Done）**：
    - 应用可正常启动，设置页显示已连接到本地主机；
@@ -105,10 +105,8 @@ export YOURRADAR_HOME="$HOME/.yourradar"
 
 | 用户需求 | 查阅文档 |
 | --- | --- |
-| 安装、校验、升级、备份与迁移 | [docs/install.md](docs/install.md) |
-| 配置模型、偏好、手机连接、自动任务 | [docs/guide.md](docs/guide.md) |
-| 订阅 RSS/Atom、JSON 接口、导入本地文章 | [docs/sources.md](docs/sources.md) |
-| 排查无法连接、无简报、任务中断 | [docs/troubleshooting.md](docs/troubleshooting.md) |
-| 调度机制与异常恢复细节 | [docs/runtime.md](docs/runtime.md) |
-| 费用测算与数据隐私边界 | [docs/cost.md](docs/cost.md) · [docs/privacy.md](docs/privacy.md) |
+| 安装、升级、备份与迁移 | [docs/install.md](docs/install.md) |
+| 配置模型、手机配对、信源管理与定时任务 | [docs/guide.md](docs/guide.md) |
+| 故障排查与费用说明 | [docs/faq.md](docs/faq.md) |
+| 数据去向与隐私安全 | [docs/privacy.md](docs/privacy.md) |
 | 代码架构、构建与测试 | [ARCHITECTURE.md](ARCHITECTURE.md) |

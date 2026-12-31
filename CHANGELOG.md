@@ -11,4 +11,4 @@
 
 旧主机升级前请先停止服务并备份数据。沿用原数据目录可保留订阅和研究资料。Android 公测版采用独立包名和签名，可以与实验客户端并存，首次打开需要重新配对。GitHub 更新检测仅提示可用版本，安装由用户确认。
 
-[安装与备份](docs/install.md) · [隐私说明](docs/privacy.md) · [Android 签名](docs/mobile-update.md)
+[安装与备份](docs/install.md) · [使用指南](docs/guide.md) · [隐私说明](docs/privacy.md)

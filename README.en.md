@@ -209,7 +209,7 @@ Connect over LAN or **Tailscale** without exposing ports to the public internet.
   </picture>
 </p>
 
-<sub>Estimated from Dec 2026 sample runs. Actual costs depend on model pricing, article length, research frequency, and prompt cache hit rate; excludes ad-hoc chat, translation, external search tools, and server hosting. See [cost breakdown](docs/cost.md).</sub>
+<sub>Estimated from Dec 2026 sample runs. Actual costs depend on model pricing, article length, research frequency, and prompt cache hit rate; excludes ad-hoc chat, translation, external search tools, and server hosting. See [FAQ & cost breakdown](docs/faq.md#2-运行成本与资源占用).</sub>
 
 The built-in **Activity** view breaks down token usage across screening, automatic research, and chat, and lets you inspect or stop background runs at any time.
 
@@ -283,8 +283,8 @@ for this machine. If an older installation exists, preserve all existing subscri
 
 > Note: Detailed guides in `docs/` are currently maintained in Simplified Chinese.
 
-- [Install, Upgrade & Backup](docs/install.md) · [Configuration & Usage Guide](docs/guide.md) · [Managing Sources](docs/sources.md) · [Troubleshooting](docs/troubleshooting.md)
-- [Cost & Resource Breakdown](docs/cost.md) · [Data & Privacy](docs/privacy.md) · [Agent Runbook](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+- [Install, Upgrade & Backup](docs/install.md) · [Usage, Sources & CLI Guide](docs/guide.md) · [FAQ, Troubleshooting & Costs](docs/faq.md)
+- [Data & Privacy](docs/privacy.md) · [Agent Runbook](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
 ---
 

@@ -22,7 +22,7 @@ Windows 源码部署双击 `Rovin.cmd`，命令行使用 `rovin.py`。`start.cmd
 - `core/docs/`、`core/AGENTS.md`、`core/skills/` 是种子文件。初始化得到 `workspace/`，下次启动保留用户改动。更新内置 Skill 时，在 `rovin.py` 添加上一版原文的 SHA-256 指纹（UTF-8、换行统一 LF）。只升级识别出来的旧模板。
 - `workspace/bin` 由启动器生成。Agent 在工作区调用 `radar` 和 `runtime`。开发时可以用 `python rovin.py radar ...` 或 `python rovin.py runtime ...` 调用同一入口。
 - `radar.db` 保存新闻、修订、分组、初筛、阅读和发布结果。`runtime.db` 保存任务、队列、对话及原生会话绑定。主机的完整备份应包括两者和整个工作区。原生 CLI 登录及其外部历史可能需要单独迁移。
-- 调整 [订阅与拉取器](docs/sources.md) 或 [计划](docs/runtime.md) 通常无需改核心代码。自定义脚本留在工作区，运行权属于安装它的用户或 Agent。没有自动执行订阅内容的插件入口。
+- 调整 [订阅与定时计划](docs/guide.md) 通常无需改核心代码。自定义脚本留在工作区，运行权属于安装它的用户或 Agent。没有自动执行订阅内容的插件入口。
 
 ## 在隔离环境验证
 
@@ -43,13 +43,13 @@ node --test core/harness/opencode-runtime.test.ts client/desktop/update.test.cjs
 
 两端的语言是设备偏好。仅翻译产品拥有的界面文字，保留新闻、模型 ID、命令输出、个人资料及来往消息。API 的枚举值和时间戳保持稳定，由客户端格式化。
 
-- Windows 词典按阅读、设置、对话区分。见 [语言注册和占位符测试](docs/desktop-i18n.md)。
+- Windows 词典按阅读、设置、对话区分，位于 `client/desktop/i18n/`，通过 `node --test client/desktop/i18n.test.cjs` 校验。
 - Android 参考 `client/mobile/lib/l10n/en.dart` 增加词典，在同目录 `app_localizations.dart` 注册语言和自称，核对 `AppLanguage` 的偏好读取、`supportedLocales` 和系统语言回退。日期、数量单位、错误文本与占位符集中处理。用 `flutter test test/l10n_test.dart` 验证即时切换和原文保留。较窄的底栏可以使用短标签。
 - 新语种要在未连接、已连接、冷启动和主机切换后分别检查，覆盖小窗口、移动端大字号、时间与计数为 0、1 和多条的场景。
 
 ## 发布前
 
-[Windows 更新检查](docs/desktop-update.md) · [Android 构建与签名](docs/mobile-update.md) · [资源测试](docs/volume.md)
+
 
 
 统一桌面 package.json 与锁文件、移动 pubspec 和正式标签的语义版本。Android 还需要递增构建号并沿用签名。先备份旧环境，验证升级和恢复，再创建与版本号对应的 GitHub Release（首发 `v0.1.0-beta` 标记为预发布）。个人调试签名的 APK 不用于公开发布。不要提交主机数据、令牌、证书或签名配置。

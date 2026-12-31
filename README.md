@@ -194,7 +194,7 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
   </tr>
 </table>
 
-支持局域网与 **Tailscale** 安全组网，无需将主机端口暴露到公网。详细配对方式见 [连接设备](docs/guide.md#4-连接手机与其他设备)。
+支持局域网与 **Tailscale** 安全组网，无需将主机端口暴露到公网。详细配对方式见 [使用指南](docs/guide.md#1-四步上手)。
 
 ---
 
@@ -209,7 +209,7 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
   </picture>
 </p>
 
-<sub>按 2026 年 12 月小样本测算，实际费用取决于模型定价、文章长度、研究频率与缓存命中率；不含额外对话、翻译、搜索工具与服务器费用。详见 [费用与资源测算](docs/cost.md)。</sub>
+<sub>按 2026 年 12 月小样本测算，实际费用取决于模型定价、文章长度、研究频率与缓存命中率；不含额外对话、翻译、搜索工具与服务器费用。详见 [常见问题与费用说明](docs/faq.md#2-运行成本与资源占用)。</sub>
 
 应用内自带**运行统计**面板，按初筛、自动研究、对话分别记录 Token 用量与近期后台任务，随时可查、随时可停。
 
@@ -281,11 +281,10 @@ Rovin 为能操作电脑的 AI Agent 准备了完整的执行手册 [AGENTS.md](
 
 ## 文档导航
 
-- [安装、升级与备份](docs/install.md) — Windows / Android / Linux 安装、SHA-256 校验、升级迁移与数据备份
-- [使用与配置指南](docs/guide.md) — 开启采集、配置初筛与研究模型、手机配对、定时跟进与命令行速查
-- [信源管理指南](docs/sources.md) — 订阅 RSS / Atom、接入公开 JSON 接口、导入本地文章
-- [故障排查](docs/troubleshooting.md) — 安装失败、手机连不上、没出简报、任务未执行等常见症状定位
-- [费用与资源测算](docs/cost.md) · [数据与隐私](docs/privacy.md) · [Agent 安装与维护手册](AGENTS.md) · [系统架构](ARCHITECTURE.md) · [版本记录](CHANGELOG.md)
+- [安装、升级与备份](docs/install.md) — Windows / Android / Linux 安装、升级迁移与数据备份
+- [使用指南](docs/guide.md) — 四步上手、模型配置、手机配对、信源管理（RSS / JSON / 本地导入）与命令行速查
+- [常见问题与费用说明](docs/faq.md) — 安装、连接、简报与定时任务排障，以及模型费用与资源测算
+- [数据与隐私](docs/privacy.md) · [Agent 安装与维护手册](AGENTS.md) · [系统架构](ARCHITECTURE.md) · [版本记录](CHANGELOG.md)
 
 ---
 
