@@ -1,69 +1,72 @@
-<p align="center">
-  <img alt="Rovin" src="docs/images/masthead.svg" width="210">
-</p>
+<h1 align="center">
+  <img alt="Rovin" src="docs/images/masthead.svg" width="224">
+</h1>
 
-<h3 align="center">一份由你和 Agent 共同编辑的私人报纸</h3>
+<h3 align="center">一份每天为你重新编辑的私人报纸。</h3>
 
-<p align="center">
-  <a href="#下载安装">下载安装</a> ·
-  <a href="#让-agent-帮你安装">让 Agent 帮你安装</a> ·
-  <a href="#费用与资源">费用与资源</a> ·
-  <a href="#数据与隐私">数据与隐私</a> ·
-  <a href="README.en.md">English</a>
-</p>
+<p align="center"><em>Personal. Proactive. Self-hosted.</em></p>
 
-Rovin 把你订阅的新闻收在自己的电脑上，把同一件事的多篇报道放在一起。你可以自己读原文，也可以让 Agent 每天挑出值得看的变化，写成简报，继续追踪你关心的问题。
+**你不必事先知道该搜什么，也能发现对自己有价值的信息。**
+
+Rovin 是一个由 Agent 驱动的个人信息系统。告诉它你在做什么，最近卡在哪儿，还有哪些问题想长期跟进。它会带着这些问题读新闻、论文和开源项目动态，核对原文，把值得你花时间的几件事写进今天的报纸。
 
 <p align="center">
-  <img alt="Windows 和 Android 上的同一份「今日重点」" src="docs/images/rovin.png" width="100%">
+  Windows · Android · Linux Host · <a href="LICENSE">MIT</a> &nbsp; / &nbsp;
+  <a href="#开始使用">开始使用</a> · <a href="#运行成本">运行成本</a> · <a href="README.en.md">English</a>
 </p>
-
-**只读原文，不需要模型密钥。** Windows 版自带主机，装好就能用。Android 手机连到这台电脑，就能接着读同一份报纸。
-
-## 下载安装
-
-在 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 找到 **0.1.0 Beta**，按设备选择安装包。
-
-| 设备 | 下载与使用 |
-| --- | --- |
-| Windows 10/11 x64 | 双击 `Rovin-0.1.0-beta-windows-x64-setup.exe`。无需另装 Python 或 Node.js |
-| Android | 安装 `Rovin-0.1.0-beta-universal.apk`，再[连接一台运行中的主机](docs/guide.md#连接设备) |
-| Linux | 需要全天采集时，可以把主机[装在常开的服务器上](docs/install.md#linux-主机) |
-
-Windows 安装包暂未签名，系统可能提示「未知发布者」。两个安装包都可以用同一版的 `Installers-SHA256.txt` [核对文件](docs/install.md#下载安装包)。
-
-### 让 Agent 帮你安装
-
-把下面这段话复制给能操作你设备的 Agent。它可以从 [AGENTS.md](AGENTS.md) 找到对应的安装和验证步骤。
-
-```text
-帮我安装 Rovin，仓库在 https://github.com/artist123487654/Rovin
-先读仓库根目录的 AGENTS.md，看看这台设备上有没有旧版，保留原来的订阅和资料。
-选择适合这台设备的版本，装好后启动并检查连接。模型和自动采集我稍后自己设置。
-```
-
-### 读到第一篇新闻
-
-新装自带 [20 个公开来源](core/tools/radar/sources.json)，自动采集默认关闭。打开「设置 → 采集与分析 → 自动采集与初筛」，等第一轮采集结束，再到 **「初筛新闻 → 全库」** 看原文。没配初筛模型时，Rovin 只采集。
-
-手机和电脑装好 Tailscale 后，在电脑「设置 → 主机连接 → 连接其他设备」创建邀请，用手机扫码。关掉桌面窗口后主机仍在运行，电脑休眠或关机后手机就连不上了。
-
-## 跟进一条新闻
-
-假设你昨晚的构建失败了。早上，三个订阅源都在报道同一个软件仓库故障。打开这组报道，就可以让 Agent 帮你核对时间。
-
-> 昨晚十点到十一点，哪个镜像站受了影响？对照官方公告查一下。明早九点再看看有没有复盘。
 
 <p align="center">
-  <img alt="在 Windows 侧栏里带着当前报道追问 Agent" src="docs/images/desktop-chat.png" width="100%">
+  <img alt="Rovin 的今日重点、简报和潜在机会，在电脑和手机上读同一份报纸" src="docs/images/rovin.png" width="100%">
 </p>
 
-- **告诉它你关心什么。** 在「关于我」写下手头的项目和想忽略的内容。比如「我维护一个 Python 工具，优先看会影响旧版兼容性的改动」。
-- **选用合适的模型。** 初筛和翻译共用一个模型。做研究、写简报和聊天，可以连接已登录的本机 Agent，也可以通过 OpenCode 使用 API。[配置模型与偏好](docs/guide.md#模型与偏好)
-- **随时回到原文。** Agent 发布的内容会出现在「今日重点」和「今日简报」里。想看它略过了什么，可以搜索全库。你还可以[添加自己的 RSS、Atom 和 JSON 来源](docs/sources.md)。
+## 为什么做 Rovin
+
+搜索要有个关键词，订阅要先知道该关注谁。可有时候，解决你眼前这个问题的人，恰好在做一件你从没关注过的事。
+
+比如你在开发一款素材管理器。设计师想从 NAS 上几十 GB 的压缩包里挑一张图，每次都得等整个包下载完。你跟 Agent 聊过这件事，就继续忙别的去了。
+
+几天后，你的早报里可能会出现这样一条消息。
+
+> **今日简报 · 一个开源漫画阅读器，可能解决你的素材预览问题**
+>
+> 这个阅读器现在能直接翻看服务器上的漫画了，翻到哪一页才下载哪一页。我翻了翻代码，发现它先读 ZIP 末尾的文件目录，再按位置取出选中的图片。
+>
+> 你们的素材包也是 ZIP。先试试办公室的 NAS 支不支持分段读取。如果支持，就可以试着用同样的办法做单图预览。
+
+你大概不会去订阅漫画阅读器的更新。但你会想看看这段代码。
+
+## 你的私人编辑
+
+假设你在研究一只股票，最关心的是这家液冷设备公司能不能在年底前交付一笔大订单。今天，最值得你看的却是一份当地电网的施工公告，通篇没提这家公司。
+
+> **潜在机会 · 客户的新机房推迟通电了，这笔订单会受影响吗？**
+>
+> 电网最新的施工安排把二期通电时间推到了明年一月。我翻了上个月的中标公告，这家供应商的合同同时覆盖一期和二期。
+>
+> 一期仍按原计划通电。现在还得弄清楚，年底要交的这批设备究竟用在哪一期。我把这件事记下了，下周再查客户发布的工程进度和供应商公告。
+
+<sub>以上两段是为说明研究过程而写的虚构示例。</sub>
+
+你可以把手头的项目、关注的公司和想验证的判断写进「关于我」，也可以在对话里直接告诉 Agent。
+
+Rovin 把同一件事的多篇报道归在一起，按你的兴趣做初筛。启用自动研究后，Agent 会从这些线索出发，翻查旧闻，核对出处。它可以把新进展追加到「今日简报」，把还需要时间验证的判断放进「潜在机会」，连同反证和下一步要查的事一起留下。你随时可以打开原文，接着问下去。
+
+<p align="center">
+  <img alt="Windows 桌面端在文章旁核对不同来源，并约好第二天重新查证" src="docs/images/desktop-chat.png" width="100%">
+</p>
+
+## 这份报纸会跟着你变
+
+如果那份电网公告差点被漏掉，Agent 可以自己调整下一轮的工作方式。
+
+- **补上消息源。** 找到项目所在地的公告网站，试读它的 RSS，合适就加入订阅。Agent 也能接入公开 JSON 接口，停用反复转载的来源。
+- **回头看漏了什么。** 抽查被初筛略过的文章。假如只看公司名会漏掉客户的建设进度，Agent 可以把项目名、客户和交付节点写进筛选规则。
+- **到时间再查。** Agent 可以把尚未核实的问题记进研究笔记，安排一次或周期性跟进。新证据出现后，它能更新原来的判断，写清楚哪里变了。
+
+这些资料留在你的主机上。你可以随时改偏好、调整订阅，或告诉它「这个项目已经上线了，以后只跟进兼容性问题」。
 
 <details>
-<summary>看看手机上的今日简报和新闻列表</summary>
+<summary>在手机上读今日简报和初筛新闻</summary>
 
 <p align="center">
   <img alt="Android 深色模式下展开的今日简报" src="docs/images/mobile-home-dark.png" width="38%">
@@ -72,7 +75,31 @@ Windows 安装包暂未签名，系统可能提示「未知发布者」。两个
 
 </details>
 
-## 费用与资源
+## 你的信息，你的模型，你的主机
+
+**自己托管。** Windows 版自带主机，也可以把 Rovin 放在常开的 Linux 服务器上。Android 手机连上运行中的主机，就能和电脑共用一份新闻库、笔记和对话。
+
+**自己选模型。** 初筛和翻译可以用便宜的小模型。深入研究和对话可以接入主机上已登录的 Codex、Claude Code、Cursor Agent 或 OpenCode，也可以通过 OpenCode 使用自己的 API 密钥。
+
+**自己决定分享什么。** 初筛模型收到候选新闻、提示词和单独整理的兴趣摘要，完整的「关于我」保存在主机上。研究 Agent 读到的笔记和对话可能随请求发给你选的模型服务商。[了解数据去向](docs/privacy.md)
+
+## 开始使用
+
+[0.1.0 Beta · Windows x64 安装包和 Android 通用 APK](https://github.com/artist123487654/Rovin/releases) · [部署 Linux 主机](docs/install.md#linux-主机) · [让 Agent 安装](AGENTS.md)
+
+新装自带 [20 个公开来源](core/tools/radar/sources.json)，自动采集默认关闭。[开启采集](docs/guide.md#只读原文)就能读原文，无需模型密钥。想收到个人简报，再[接入模型和研究 Agent](docs/guide.md#模型与偏好)。
+
+<details>
+<summary>复制给能操作你设备的 Agent</summary>
+
+```text
+帮我安装 https://github.com/artist123487654/Rovin
+先读仓库根目录的 AGENTS.md。保留已有订阅和资料，装好后检查主机连接。
+```
+
+</details>
+
+## 运行成本
 
 | 每天怎么用 | 30 天模型费用估算 |
 | --- | ---: |
@@ -100,13 +127,11 @@ Windows 安装包暂未签名，系统可能提示「未知发布者」。两个
 
 </details>
 
-## 数据与隐私
+## 文档
 
-订阅、新闻、个人笔记和对话保存在你选的主机上。**初筛模型收到的是候选新闻、提示词和单独整理的兴趣摘要。** 研究 Agent 会按需读取「关于我」和笔记，用云端模型时，它读到的内容可能随对话发给服务商。
+[安装、升级与备份](docs/install.md) · [模型与个性化](docs/guide.md#模型与偏好) · [连接手机](docs/guide.md#连接设备) · [管理信源](docs/sources.md) · [定时跟进](docs/guide.md#自动任务)
 
-关掉「自动采集与初筛」后，定时采集、初筛和新闻自动分析会一起暂停。你另外约好的跟进仍按计划执行，可以[单独暂停或取消](docs/guide.md#自动任务)。
-
-[数据去向](docs/privacy.md) · [升级与备份](docs/install.md#升级与迁移) · [故障排查](docs/troubleshooting.md) · [开发指南](ARCHITECTURE.md) · [版本记录](CHANGELOG.md)
+[隐私](docs/privacy.md) · [故障排查](docs/troubleshooting.md) · [开发指南](ARCHITECTURE.md) · [版本记录](CHANGELOG.md)
 
 ---
 
