@@ -41,10 +41,52 @@ Thousands of articles, papers, and open-source releases land on the internet eve
 
 Traditional RSS readers collect feeds and leave the reading to you. Rovin goes further by understanding how incoming information connects to your context.
 
-- **Discover** — Surface leads from news, papers, official notices, and open-source releases that relate to your active projects and interests, without brittle keyword rules.
-- **Research** — Cross-check multiple sources, look up historical coverage, preserve citations, and record counter-evidence before drawing conclusions.
-- **Follow** — Schedule one-off or recurring follow-ups on unresolved questions, and update conclusions when new evidence arrives.
-- **Adapt** — As your work shifts, your agent can add or disable sources, refine screening criteria, and update research notes automatically.
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/radar-dark.svg">
+          <img alt="Proactive Discovery" src="docs/images/icons/radar-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>Proactive Discovery</strong><br>
+      Surface leads from thousands of articles, papers, and releases related to your projects and research—without brittle keyword rules.
+    </td>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/search-dark.svg">
+          <img alt="Deep Research" src="docs/images/icons/search-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>Deep Research</strong><br>
+      Cross-check original sources, link historical context, record counter-evidence, and schedule follow-ups on open questions.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/adapt-dark.svg">
+          <img alt="Continuous Adaptation" src="docs/images/icons/adapt-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>Continuous Adaptation</strong><br>
+      Your agent discovers and manages feeds, updates your interest profile, audits missed items, and refines screening strategy.
+    </td>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/host-dark.svg">
+          <img alt="Full Ownership" src="docs/images/icons/host-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>Full Ownership</strong><br>
+      Self-hosted, bring your own keys (BYOK), native local agent support, and cross-device sync across Windows, Android, and Linux.
+    </td>
+  </tr>
+</table>
 
 > **Example:** Suppose you are tracking year-end deliveries from a data-center cooling supplier. A keyword feed only watches the supplier's name. Rovin spots a local utility notice delaying power to a new facility, links it to last month's contract award, flags the delivery risk for you, and schedules a follow-up check next week.
 

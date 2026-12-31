@@ -41,10 +41,52 @@
 
 传统 RSS 阅读器只负责把信息搬到你面前；Rovin 更进一步，尝试理解每一条信息与你之间的关系。
 
-- **Discover · 主动发现** — 从新闻、论文、官方公告与开源项目动态中，发现与你手头项目、长期研究和兴趣真正相关的线索，而不靠死板的关键词匹配。
-- **Research · 深入研究** — 围绕高价值线索回查历史报道、比对不同来源、保留原始出处与反证，避免只看标题下结论。
-- **Follow · 持续追踪** — 对尚未尘埃落定的事件安排单次或周期性跟进，等新证据出现时主动更新判断。
-- **Adapt · 持续演化** — 随着你的项目与关注点变化，Agent 可以自主补充或停用信源、微调初筛策略、更新研究笔记。
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/radar-dark.svg">
+          <img alt="主动发现" src="docs/images/icons/radar-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>主动发现</strong><br>
+      从数千条新闻、论文和开源动态中，发现与你的项目、研究和兴趣真正相关的线索，不靠死板的关键词规则。
+    </td>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/search-dark.svg">
+          <img alt="深入研究" src="docs/images/icons/search-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>深入研究</strong><br>
+      跨来源核实原文、关联历史事件、保留反证与出处，并对尚未解决的问题安排持续追踪。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/adapt-dark.svg">
+          <img alt="持续适应" src="docs/images/icons/adapt-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>持续适应</strong><br>
+      Agent 自主发现与管理信源、维护个人兴趣档案、复盘漏报并微调筛选策略。
+    </td>
+    <td width="50%" valign="top">
+      <p>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/host-dark.svg">
+          <img alt="完全自主" src="docs/images/icons/host-light.svg" width="24" height="24">
+        </picture>
+      </p>
+      <strong>完全自主</strong><br>
+      自托管、自带模型密钥（BYOK）、原生接入本机 Agent、支持 Windows / Android / Linux 跨设备同步。
+    </td>
+  </tr>
+</table>
 
 > **举个例子：** 你在追踪一家数据中心液冷供应商的年底交付，传统订阅只会盯住这家公司的名字；而 Rovin 看到当地电网推迟新机房通电的公告后，会关联上个月的中标记录，提醒你核查年底这批货到底用于一期还是二期，并自动约好下周再查一次工程进度。
 
