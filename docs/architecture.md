@@ -1,5 +1,7 @@
 # 接手 Rovin
 
+> [English](architecture.en.md)
+
 单用户主机服务多个阅读客户端。采集和初筛可以脱离 Agent 运行。主机把对话、定时和事件交给用户选择的原生 Agent。它可以读写 Markdown、研究网页、使用 CLI，也可以决定暂时没有值得发布的内容。
 
 ## 先看哪里
@@ -17,12 +19,12 @@ Agent 使用独立上下文。OpenCode API 模式通过短时本机凭据转发�
 
 ## 文件的生命周期
 
-Windows 源码部署双击 `Rovin.cmd`，命令行使用 `rovin.py`。`start.cmd` 和 `yourradar.py` 兼容原有启动方式。源码部署沿用 `YOURRADAR_HOME` 和 `.yourradar`。Windows 安装版有独立的启动器和数据目录，见[安装表](docs/install.md)。
+Windows 源码部署双击 `Rovin.cmd`，命令行使用 `rovin.py`。`start.cmd` 和 `yourradar.py` 兼容原有启动方式。源码部署沿用 `YOURRADAR_HOME` 和 `.yourradar`。Windows 安装版有独立的启动器和数据目录，见[安装表](install.md)。
 
 - `core/docs/`、`core/AGENTS.md`、`core/skills/` 是种子文件。初始化得到 `workspace/`，下次启动保留用户改动。更新内置 Skill 时，在 `rovin.py` 添加上一版原文的 SHA-256 指纹（UTF-8、换行统一 LF）。只升级识别出来的旧模板。
 - `workspace/bin` 由启动器生成。Agent 在工作区调用 `radar` 和 `runtime`。开发时可以用 `python rovin.py radar ...` 或 `python rovin.py runtime ...` 调用同一入口。
 - `radar.db` 保存新闻、修订、分组、初筛、阅读和发布结果。`runtime.db` 保存任务、队列、对话及原生会话绑定。主机的完整备份应包括两者和整个工作区。原生 CLI 登录及其外部历史可能需要单独迁移。
-- 调整 [订阅与定时计划](docs/guide.md) 通常无需改核心代码。自定义脚本留在工作区，运行权属于安装它的用户或 Agent。没有自动执行订阅内容的插件入口。
+- 调整 [订阅与定时计划](guide.md) 通常无需改核心代码。自定义脚本留在工作区，运行权属于安装它的用户或 Agent。没有自动执行订阅内容的插件入口。
 
 ## 在隔离环境验证
 

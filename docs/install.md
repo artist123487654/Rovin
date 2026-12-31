@@ -1,5 +1,7 @@
 # 安装、升级与备份
 
+> [English](install.en.md)
+
 | 平台 | 推荐方式 | 默认端口 | 默认数据目录 |
 | --- | --- | --- | --- |
 | **Windows 10/11 x64** | [安装包（内置环境）](#windows-安装版) | `18787` | `%LOCALAPPDATA%\Rovin\Data` |

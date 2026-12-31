@@ -1,5 +1,7 @@
 # AGENTS.md — Rovin 安装与维护执行手册
 
+> [English](AGENTS.en.md)
+
 本文件面向能够操作计算机的 **AI Agent**，帮助你安全、准确地完成 Rovin 的安装、升级、配置、连接验证与排障。
 
 > 注：Rovin 内部研究 Agent 的工作区规范位于 [core/AGENTS.md](core/AGENTS.md)，与本文件职责不同。
@@ -109,4 +111,4 @@ export YOURRADAR_HOME="$HOME/.yourradar"
 | 配置模型、手机配对、信源管理与定时任务 | [docs/guide.md](docs/guide.md) |
 | 故障排查与费用说明 | [docs/faq.md](docs/faq.md) |
 | 数据去向与隐私安全 | [docs/privacy.md](docs/privacy.md) |
-| 代码架构、构建与测试 | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 代码架构、构建与测试 | [docs/architecture.md](docs/architecture.md) |

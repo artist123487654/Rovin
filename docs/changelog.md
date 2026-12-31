@@ -1,5 +1,7 @@
 # Rovin 0.1.0 Beta
 
+> [English](changelog.en.md)
+
 首个公开测试候选版本。Windows 提供源码桌面端，Linux 提供自托管主机，Android 提供通用 APK。
 
 - 从 20 个公开来源开始，按需启用自动采集与初筛。每轮先拉取，再筛选北京时间当天首次入库的事件。
@@ -11,4 +13,4 @@
 
 旧主机升级前请先停止服务并备份数据。沿用原数据目录可保留订阅和研究资料。Android 公测版采用独立包名和签名，可以与实验客户端并存，首次打开需要重新配对。GitHub 更新检测仅提示可用版本，安装由用户确认。
 
-[安装与备份](docs/install.md) · [使用指南](docs/guide.md) · [隐私说明](docs/privacy.md)
+[安装与备份](install.md) · [使用指南](guide.md) · [隐私说明](privacy.md)

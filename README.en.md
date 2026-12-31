@@ -17,7 +17,7 @@
   <a href="#core-capabilities">Core Capabilities</a> ·
   <a href="#how-it-works">How It Works</a> ·
   <a href="#running-costs">Running Costs</a> ·
-  <a href="docs/guide.md">Guide (ZH)</a> ·
+  <a href="docs/guide.en.md">Guide</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -209,7 +209,7 @@ Connect over LAN or **Tailscale** without exposing ports to the public internet.
   </picture>
 </p>
 
-<sub>Estimated from Dec 2026 sample runs. Actual costs depend on model pricing, article length, research frequency, and prompt cache hit rate; excludes ad-hoc chat, translation, external search tools, and server hosting. See [FAQ & cost breakdown](docs/faq.md#2-运行成本与资源占用).</sub>
+<sub>Estimated from Dec 2026 sample runs. Actual costs depend on model pricing, article length, research frequency, and prompt cache hit rate; excludes ad-hoc chat, translation, external search tools, and server hosting. See [FAQ & cost breakdown](docs/faq.en.md#2-running-costs-and-resource-footprint).</sub>
 
 The built-in **Activity** view breaks down token usage across screening, automatic research, and chat, and lets you inspect or stop background runs at any time.
 
@@ -237,7 +237,7 @@ Rovin runs entirely on your own hardware, with clear data and model boundaries:
 - **Explicit automation controls** — Automatic collection starts paused on fresh installs; every job can be paused or canceled anytime.
 - **Works without AI** — Ships with [20 starter public feeds](core/tools/radar/sources.json) so you can start reading immediately.
 
-See [Data & Privacy](docs/privacy.md) for full details.
+See [Data & Privacy](docs/privacy.en.md) for full details.
 
 ---
 
@@ -257,7 +257,7 @@ Current release: **v0.1.0 Beta** · Download from [GitHub Releases](https://gith
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>
-      Run <code>bash install.sh --user</code> or <code>sudo bash install.sh</code> from the repo root (<a href="docs/install.md#linux-主机">install guide</a>).
+      Run <code>bash install.sh --user</code> or <code>sudo bash install.sh</code> from the repo root (<a href="docs/install.en.md#linux-host">install guide</a>).
     </td>
   </tr>
 </table>
@@ -266,14 +266,14 @@ After installing, open **Settings → Collection & Analysis** and turn on automa
 
 ### Let Your Agent Install It
 
-Rovin ships a dedicated agent runbook in [AGENTS.md](AGENTS.md). Hand this prompt to any computer-using agent:
+Rovin ships a dedicated agent runbook in [AGENTS.en.md](AGENTS.en.md). Hand this prompt to any computer-using agent:
 
 ```text
 Install Rovin for me.
 
 Repository: https://github.com/artist123487654/Rovin
 
-Read AGENTS.md in the repository root first, then install, start, and verify host connectivity
+Read AGENTS.en.md (or AGENTS.md) in the repository root first, then install, start, and verify host connectivity
 for this machine. If an older installation exists, preserve all existing subscriptions and data.
 ```
 
@@ -281,10 +281,8 @@ for this machine. If an older installation exists, preserve all existing subscri
 
 ## Documentation
 
-> Note: Detailed guides in `docs/` are currently maintained in Simplified Chinese.
-
-- [Install, Upgrade & Backup](docs/install.md) · [Usage, Sources & CLI Guide](docs/guide.md) · [FAQ, Troubleshooting & Costs](docs/faq.md)
-- [Data & Privacy](docs/privacy.md) · [Agent Runbook](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+- [Install, Upgrade & Backup](docs/install.en.md) · [Usage, Sources & CLI Guide](docs/guide.en.md) · [FAQ, Troubleshooting & Costs](docs/faq.en.md)
+- [Data & Privacy](docs/privacy.en.md) · [Agent Runbook](AGENTS.en.md) · [Architecture](docs/architecture.en.md) · [Changelog](docs/changelog.en.md)
 
 ---
 

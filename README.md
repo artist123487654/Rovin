@@ -284,7 +284,7 @@ Rovin 为能操作电脑的 AI Agent 准备了完整的执行手册 [AGENTS.md](
 - [安装、升级与备份](docs/install.md) — Windows / Android / Linux 安装、升级迁移与数据备份
 - [使用指南](docs/guide.md) — 四步上手、模型配置、手机配对、信源管理（RSS / JSON / 本地导入）与命令行速查
 - [常见问题与费用说明](docs/faq.md) — 安装、连接、简报与定时任务排障，以及模型费用与资源测算
-- [数据与隐私](docs/privacy.md) · [Agent 安装与维护手册](AGENTS.md) · [系统架构](ARCHITECTURE.md) · [版本记录](CHANGELOG.md)
+- [数据与隐私](docs/privacy.md) · [Agent 安装与维护手册](AGENTS.md) · [系统架构](docs/architecture.md) · [版本记录](docs/changelog.md)
 
 ---
 
