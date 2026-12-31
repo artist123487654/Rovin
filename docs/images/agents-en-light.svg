@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 129" width="920" height="129" role="img" aria-label="Rovin Agents">
+  
+  <rect x="0.5" y="0.5" width="293" height="128" rx="10" fill="#F7F7F7" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="20" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#737373">RESEARCH · LOCAL CLI</text>
+  <text x="20" y="54" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#111111">Codex · Claude Code · Cursor</text>
+  <line x1="20" y1="69" x2="274" y2="69" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="20" y="91" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#111111">Reuse agents already logged in on host</text>
+  <text x="20" y="111" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#525252">Deep research, chat & system management</text>
+  <rect x="313.5" y="0.5" width="293" height="128" rx="10" fill="#F7F7F7" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="333" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#737373">RESEARCH · CUSTOM API</text>
+  <text x="333" y="54" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#111111">OpenCode + Any OpenAI API</text>
+  <line x1="333" y1="69" x2="587" y2="69" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="333" y="91" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#111111">Bring your own API key and endpoint</text>
+  <text x="333" y="111" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#525252">Ideal for custom models & headless Linux</text>
+  <rect x="626.5" y="0.5" width="293" height="128" rx="10" fill="#F7F7F7" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="646" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#737373">SCREENING · LIGHTWEIGHT</text>
+  <text x="646" y="54" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#111111">Qwen Flash · DeepSeek</text>
+  <line x1="646" y1="69" x2="900" y2="69" stroke="#E5E7EB" stroke-width="1"/>
+  <text x="646" y="91" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#111111">Configured independently from research</text>
+  <text x="646" y="111" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#525252">High-throughput filtering & title translation</text>
+</svg>

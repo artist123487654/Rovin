@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 129" width="920" height="129" role="img" aria-label="Rovin Agents">
+  
+  <rect x="0.5" y="0.5" width="293" height="128" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="20" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#6E7681">RESEARCH · 本机 CLI</text>
+  <text x="20" y="54" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#F0F6FC">Codex · Claude Code · Cursor</text>
+  <line x1="20" y1="69" x2="274" y2="69" stroke="#21262D" stroke-width="1"/>
+  <text x="20" y="91" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#F0F6FC">直连主机已登录的本机 Agent</text>
+  <text x="20" y="111" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">负责深度研究、对话追问与系统管理</text>
+  <rect x="313.5" y="0.5" width="293" height="128" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="333" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#6E7681">RESEARCH · 自定义 API</text>
+  <text x="333" y="54" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#F0F6FC">OpenCode + 任意兼容接口</text>
+  <line x1="333" y1="69" x2="587" y2="69" stroke="#21262D" stroke-width="1"/>
+  <text x="333" y="91" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#F0F6FC">自带 API 密钥接入主流大模型</text>
+  <text x="333" y="111" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">适合自定义模型与无界面 Linux 服务器</text>
+  <rect x="626.5" y="0.5" width="293" height="128" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="646" y="28" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.4" fill="#6E7681">SCREENING · 轻量模型</text>
+  <text x="646" y="54" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#F0F6FC">Qwen Flash · DeepSeek 等</text>
+  <line x1="646" y1="69" x2="900" y2="69" stroke="#21262D" stroke-width="1"/>
+  <text x="646" y="91" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#F0F6FC">与研究 Agent 完全独立配置</text>
+  <text x="646" y="111" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">低成本消化每天数千条初筛与标题翻译</text>
+</svg>
