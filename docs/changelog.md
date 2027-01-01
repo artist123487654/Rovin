@@ -2,6 +2,14 @@
 
 > [English](changelog.en.md)
 
+## Rovin 0.1.2 Beta
+
+- Android 支持同账号 Tailscale 直连，填写 IPv4 或 MagicDNS 主机名即可。保留扫码、粘贴邀请和手动令牌。
+- 手机对话支持逐次审批。主机区分未开启审批、拒绝与超时。
+- Windows 可关闭本地主机自动启动并重连远端。设置页标明正在配置的主机。
+- 初筛兴趣为空时使用通用筛选标准，已有偏好保持不变。
+- 桌面端与 Android 分开显示客户端和主机版本。旧主机未上报时显示未知，主机仍需手动升级。
+
 ## Rovin 0.1.1 Beta
 
 - Windows 和 Android 的 Beta 版遇到 GitHub API 限流时，改查公开发布订阅，点击更新可打开对应版本的下载页。

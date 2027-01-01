@@ -58,12 +58,13 @@ Run from the repository root (if remote Tailscale access is needed, log into Tai
   sudo bash install.sh --source "$PWD"
   systemctl is-active yourradar.service
   ```
-- **Definition of Done**: `systemctl is-active yourradar.service` returns `active` (or `rovin-host` listens on `8787`), and `yourradar-pair` / `~/.local/bin/yourradar-pair` generates a valid invite.
+- **Definition of Done**: `systemctl is-active yourradar.service` returns `active` (or `rovin-host` listens on `8787`), and, when pairing via invite, `yourradar-pair` / `~/.local/bin/yourradar-pair` generates a valid invite.
 
 ### C. Android Client
 
 1. Download and install `Rovin-<ver>-universal.apk` from [Releases](https://github.com/artist123487654/Rovin/releases).
-2. QR and pasted invites require Tailscale HTTPS (https://*.ts.net) and both devices on the same Tailscale network. For other hosts, choose **Manual connection** and enter a trusted HTTPS URL and access token.
+2. Prefer same-account Tailscale direct access. Verify that the host has enabled it (`--tailscale` on Linux), then enter the Tailscale IPv4 address or MagicDNS hostname. The default port is `8787`. Append `:18787` for installed Windows hosts. Skip invite generation and token access for direct connections.
+   QR and pasted invites require Tailscale HTTPS (https://*.ts.net) and both devices on the same Tailscale network. For other hosts, choose **Manual connection** and enter a trusted HTTPS URL and access token.
    Generate a one-time pairing invite on the running host (Windows: **Settings → Hosts → Connect another device**; Linux: `yourradar-pair`) and scan/paste on Android within 5 minutes.
 3. **Definition of Done**: Android shows the same host name and subscriptions/articles as the host.
 

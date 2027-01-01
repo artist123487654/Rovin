@@ -232,7 +232,36 @@ def pair_cli(argv):
     return 0
 
 
+def launch_client_only(argv):
+    """Honor the desktop preference before initializing any local data or jobs."""
+    if os.name != "nt" or argv[:1] != ["start"] or "--desktop" not in argv:
+        return False
+    if os.environ.pop("ROVIN_LOCAL_ONCE", "") == "1":
+        return False
+    bundled = (ROOT / "launcher.py").is_file() and (ROOT / "python/pythonw.exe").is_file()
+    profile = (Path(os.environ["LOCALAPPDATA"]) / "Rovin/Desktop" if bundled
+               else Path(os.environ["APPDATA"]) / "YourRadar")
+    if not (profile / "disable-local-start").is_file():
+        return False
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--port", type=int, default=8787)
+    port = parser.parse_known_args(argv)[0].port
+    from server.host import desktop_event
+    if desktop_event(port):
+        return True
+    desktop = ROOT / "client/desktop"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("YOURRADAR_")}
+    env.pop("ELECTRON_RUN_AS_NODE", None)
+    env.update(ROVIN_CLIENT_HOME=str(HOME), ROVIN_CLIENT_PORT=str(port),
+               ROVIN_CLIENT_PYTHON=sys.executable, ROVIN_BUNDLED="1" if bundled else "0")
+    subprocess.Popen([str(desktop / "node_modules/electron/dist/electron.exe"),
+                      str(desktop)], cwd=desktop, env=env)
+    return True
+
+
 def main(argv):
+    if launch_client_only(argv):
+        return
     initialize()
     if argv and argv[0]=="pair":
         return pair_cli(argv[1:])

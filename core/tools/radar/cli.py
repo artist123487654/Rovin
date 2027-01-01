@@ -267,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
     # triage
     p_triage = sub.add_parser("triage", parents=[common], help="Run stateless 模型 triage and activation checks")
     p_triage.add_argument("--config", default=str(DEFAULT_TRIAGE_CONFIG_PATH), help="Path to workspace/TRIAGE_CONFIG.json")
-    p_triage.add_argument("--prompt", default=str(DEFAULT_TRIAGE_PROMPT_PATH), help="Path to workspace/TRIAGE_PROMPT.md")
+    p_triage.add_argument("--prompt", default=str(DEFAULT_TRIAGE_PROMPT_PATH), help="Path to YOURRADAR_HOME/TRIAGE_PROMPT.md")
     p_triage.add_argument("--radar", default=str(DEFAULT_RADAR_PATH), help="Path to workspace/RADAR.json")
     p_triage.add_argument("--me", default=str(DEFAULT_ME_PATH), help="Path to workspace/ME.md")
     p_triage.add_argument("--batch-size", type=int, help="Override groups per LLM batch")

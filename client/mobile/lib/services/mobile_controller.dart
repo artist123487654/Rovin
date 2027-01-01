@@ -114,7 +114,7 @@ class MobileController extends ChangeNotifier {
   bool get isConfigured =>
       !_switching &&
       MobileApiClient.validateBaseUrl(_config.baseUrl) == null &&
-      _token.trim().isNotEmpty;
+      (MobileApiClient.isDirect(_config.baseUrl) || _token.trim().isNotEmpty);
 
   MobilePayload? get homePayload => _homePayload;
   String get statsDate => _statsDate;
@@ -191,7 +191,7 @@ class MobileController extends ChangeNotifier {
       persistToken: _config.persistToken,
       expectedBaseUrl: _config.baseUrl,
     );
-    _tokenSealed = _config.persistToken && _token.isNotEmpty;
+    _tokenSealed = _config.persistToken && isConfigured;
     _collections = await _store.selectCollections(
       _config.baseUrl,
       migrate: true,
@@ -354,7 +354,7 @@ class MobileController extends ChangeNotifier {
     if (urlErr != null) {
       return (ok: false, message: urlErr, sealedInKeystore: false);
     }
-    if (cleanToken.isEmpty) {
+    if (cleanToken.isEmpty && !MobileApiClient.isDirect(cleanUrl)) {
       return (ok: false, message: '请输入访问令牌', sealedInKeystore: false);
     }
 
@@ -806,18 +806,9 @@ class MobileController extends ChangeNotifier {
     final base = config.baseUrl
         .replaceFirst(RegExp(r'/+$'), '')
         .replaceFirst(RegExp(r'/v1/(mobile|news)$'), '');
-    final client = transport;
     try {
-      final req = http.Request('POST', Uri.parse('$base/v1/control/$action'))
-        ..followRedirects = false
-        ..headers.addAll({
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        })
-        ..body = jsonEncode(data);
-      final response = await http.Response.fromStream(
-        await client.send(req).timeout(const Duration(seconds: 16)),
-      ).timeout(const Duration(seconds: 16));
+      final response = await _api.sendHost(Uri.parse('$base/v1/control/$action'), 'POST', token,
+          body: jsonEncode(data), timeout: const Duration(seconds: 16));
       if (response.statusCode == 401) throw '连接已失效，请重新连接';
       final result =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
@@ -825,6 +816,8 @@ class MobileController extends ChangeNotifier {
       if (response.statusCode != 200) throw '请求失败';
       if (action == 'save') _catalogs.clear();
       return result;
+    } on MobileApiException catch (e) {
+      throw e.message;
     } on String {
       rethrow;
     } catch (_) {

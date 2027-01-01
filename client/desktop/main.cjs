@@ -24,7 +24,7 @@ const { createUpdater, readLocalPackageVersion } = require("./update.cjs");
 const local = {
   id: "local",
   name: "本机",
-  url: "http://127.0.0.1:" + Number(port),
+  url: port ? "http://127.0.0.1:" + Number(port) : "",
   token,
 };
 let hosts;
@@ -188,6 +188,29 @@ function markdown(raw) {
 app.setName("Rovin");
 // Keep the existing Electron profile, including saved hosts and reading state.
 app.setPath("userData", path.join(app.getPath("appData"), "YourRadar"));
+const noLocal = path.join(app.getPath("userData"), "disable-local-start");
+async function localPreference(action, data) {
+  if (action === "autostart") {
+    if (typeof data?.enabled !== "boolean") throw Error(mt("invalidRequest"));
+    if (data.enabled) await fs.rm(noLocal, { force: true });
+    else await fs.writeFile(noLocal, "");
+  }
+  if (action === "startLocal") {
+    if (port || !process.env.ROVIN_CLIENT_PYTHON) throw Error(mt("startViaCmd"));
+    const root = path.resolve(__dirname, "../..");
+    const bundled = process.env.ROVIN_BUNDLED === "1";
+    const execPath = bundled ? path.join(root, "python/pythonw.exe") : process.env.ROVIN_CLIENT_PYTHON;
+    const entry = path.join(root, bundled ? "launcher.py" : "rovin.py");
+    await Promise.all([fs.access(entry), fs.access(execPath)]);
+    await hosts.selectLocal();
+    process.env.ROVIN_LOCAL_ONCE = "1";
+    process.env.YOURRADAR_HOME = process.env.ROVIN_CLIENT_HOME;
+    const args = ["-B", "-X", "utf8", entry];
+    if (!bundled) args.push("start", "--desktop", "--port", process.env.ROVIN_CLIENT_PORT);
+    app.relaunch({ execPath, args });
+    app.quit();
+  }
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
@@ -277,11 +300,28 @@ else
             token: (await res.json()).token,
           };
         }
+        if (action === "autostart" || action === "startLocal") {
+          await localPreference(action, data);
+          action = "list";
+        }
         const result = await hosts.manage(action, data);
+        result.localRunning = !!(token && port);
+        result.autoStart = !require("node:fs").existsSync(noLocal);
         if (action === "add" || action === "switch") void load();
         return result;
       },
-      request,
+      request: async (route, data) => {
+        if (route !== "host-version") return request(route, data);
+        const { parseSemver, compareSemver } = require("./update.cjs");
+        const { hostVersion } = await request("control/config", {}, hosts.current(), 10000);
+        if (typeof hostVersion !== "string" || !parseSemver(hostVersion)) return {};
+        const latest = data?.latest;
+        return {
+          version: hostVersion,
+          available: typeof latest === "string" && parseSemver(latest)
+            ? compareSemver(latest, hostVersion) > 0 : null,
+        };
+      },
       send,
       markdown,
       update: (action, data) => updater.handle(action, data),

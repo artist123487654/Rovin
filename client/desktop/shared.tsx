@@ -42,7 +42,7 @@ export interface Entry {
   sources?: { name: string; title: string; url: string }[];
 }
 export type Host = { id: string; name: string; url: string };
-export type HostList = { current: string; list: Host[]; warning: string };
+export type HostList = { autoStart?: boolean; localRunning?: boolean; current: string; list: Host[]; warning: string };
 export type UpdateStatus =
   | "idle"
   | "update-available"

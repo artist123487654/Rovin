@@ -13,6 +13,9 @@ from core.runtime import jobs
 from core.tools.radar.mobile import create_mobile_http_server
 
 
+HOST_VERSION = "0.1.2-beta"
+
+
 def profile(data):
     path = WORK / "docs" / "ME.md"
     with LOCK:
@@ -100,9 +103,9 @@ def control(action, payload):
     if action == "profile":
         return profile(payload)
     if action == "config":
-        return config()
+        return {**config(), "hostVersion": HOST_VERSION}
     if action == "save":
-        return save_config(payload)
+        return {**save_config(payload), "hostVersion": HOST_VERSION}
     if action == "agents":
         env = {k:v for k,v in os.environ.items() if not k.startswith("YOURRADAR_")}
         check = subprocess.run(["node",str(ROOT/"core/harness/models.ts"),"detect"],

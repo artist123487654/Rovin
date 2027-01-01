@@ -13,14 +13,17 @@
 
 ## Windows 安装版
 
-1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.1-beta-windows-x64-setup.exe` 并双击安装（内置 Python 与 Electron，无需管理员权限）。
+1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.2-beta-windows-x64-setup.exe` 并双击安装（内置 Python 与 Electron，无需管理员权限）。
 2. 打开桌面 **Rovin Beta**，在「设置」确认已连接本地主机（或 PowerShell 验证：`Test-NetConnection 127.0.0.1 -Port 18787 -InformationLevel Quiet` 返回 `True`）。
 3. 关掉窗口后主机仍在后台运行以供手机连接；彻底退出请点开始菜单 **「停止 Rovin 主机」**。
 
+常用远程主机时，在「设置 → 主机连接」关闭「启动 Rovin 时运行本地主机」。已运行的本机服务可从开始菜单单独停止。下次打开会重连上次使用的主机。点「启动本机」只启动一次，开关保持关闭。
+
 ## Android 客户端
 
-1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.1-beta-universal.apk` 安装。
-2. 扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。在电脑「设置 → 主机连接 → 连接其他设备」生成二维码（Linux 运行 `yourradar-pair`），手机扫码即可。同一 Tailscale 账号设备也可直连主机名/IP 与端口。
+1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-0.1.2-beta-universal.apk` 安装。
+2. 两台个人设备登录同一 Tailscale 账号，主机开启直连（Linux 安装参数 `--tailscale`）。手机输入 Tailscale IPv4 或 MagicDNS 主机名即可，无需令牌。默认端口 `8787`，连接 Windows 安装版时加 `:18787`。手机保存解析后的 IP，主机换 IP 时重新添加。
+   - 也可扫码或粘贴邀请，需要 Tailscale HTTPS（`*.ts.net`）。在 Linux 主机执行 `yourradar-pair` 或在 Windows 本机的「设置 → 主机连接 → 连接其他设备」生成邀请，5 分钟内使用。
 3. 其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
 
 ## Linux 主机
@@ -58,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action inst
 2. **原地升级**：Windows 直接装新版 EXE；Android 直接装新版 APK；源码版在新版目录运行：
    - Windows：`powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Action upgrade -Source .`
    - Linux 系统服务：`sudo bash deploy/install-server.sh upgrade --source "$PWD"`（用户模式去掉 `sudo` 加 `--user`）
-   - Linux 用户模式从发布归档升级：`bash deploy/install-server.sh upgrade --user --version v0.1.1-beta --allow-prerelease`
+   - Linux 用户模式从发布归档升级：`bash deploy/install-server.sh upgrade --user --version v0.1.2-beta --allow-prerelease`
 3. **跨机迁移**：两边停机后，把旧数据目录完整复制到新主机的空数据目录即可。Windows 下模型密钥受当前账户 DPAPI 保护，换机或换账户后需在设置里重新填一次 API Key。
 4. **源码版快照备份 / 恢复**：
    - Windows：`deploy\install-windows.ps1 -Action backup -Output .\rovin.tar.gz` / `-Action restore -BackupFile .\rovin.tar.gz -Sha256 .\rovin.tar.gz.sha256 -Force`

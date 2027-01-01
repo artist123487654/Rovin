@@ -264,7 +264,7 @@ export function Hosts({
   }, [invite.url]);
   async function run(
     action: string,
-    payload?: { id?: string; name?: string; url?: string; token?: string },
+    payload?: { id?: string; name?: string; url?: string; token?: string; enabled?: boolean },
   ) {
     wait(true);
     fail("");
@@ -273,7 +273,7 @@ export function Hosts({
         action,
         payload || { name, url, token },
       );
-      if (action === "remove") {
+      if (action === "remove" || action === "autostart") {
         update(next);
         confirm("");
       }
@@ -339,7 +339,15 @@ export function Hosts({
                   {online ? t("hosts.connected") : t("hosts.currentOffline")}
                 </span>
               </div>
-              {state.current === "local" && (
+              {!online && (
+                <button disabled={busy} className="other-host"
+                  onClick={() => state.current === "local" && state.localRunning === false
+                    ? run("startLocal") : run("switch", { id: state.current })}>
+                  {t(state.current === "local" && state.localRunning === false
+                    ? "hosts.startLocal" : "hosts.retry")}
+                </button>
+              )}
+              {online && state.current === "local" && (
                 <button className="other-host" onClick={() => view("share")}>
                   <QrCode />
                   {t("hosts.connectOthers")}
@@ -361,9 +369,11 @@ export function Hosts({
               </div>
               <button
                 disabled={busy}
-                onClick={() => run("switch", { id: h.id })}
+                onClick={() => h.id === "local" && state.localRunning === false
+                  ? run("startLocal") : run("switch", { id: h.id })}
               >
-                {t("hosts.switch")}
+                {t(h.id === "local" && state.localRunning === false
+                  ? "hosts.startLocal" : "hosts.switch")}
               </button>
               {h.id !== "local" && (
                 <button
@@ -380,6 +390,18 @@ export function Hosts({
               )}
             </div>
           ))}
+          {state.autoStart !== undefined && (
+            <div className="computer">
+              <Monitor />
+              <div className="grow">
+                <label htmlFor="local-start">{t("hosts.autostart")}</label>
+                <small>{t("hosts.nextLaunch")}</small>
+              </div>
+              <input id="local-start" type="checkbox" checked={state.autoStart}
+                style={{ width: 18, height: 18, flex: "none" }} disabled={busy}
+                onChange={(e) => run("autostart", { enabled: e.target.checked })} />
+            </div>
+          )}
         </>
       )}
       {screen === "share" && (

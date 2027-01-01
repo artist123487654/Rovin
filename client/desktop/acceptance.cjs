@@ -275,6 +275,11 @@ async function run(win) {
       assert.equal(await js(`document.querySelectorAll('.host-manager .${name}').length`), 1);
     }
     await shot("09a-hosts");
+    await has("正在配置主机：本机");
+    await click("#local-start");
+    await wait("!document.querySelector('#local-start').checked");
+    await wait("!document.querySelector('#local-start').disabled");
+    assert.ok(fs.existsSync(path.join(dir, "YourRadar", "disable-local-start")));
     await click("button","连接其他设备");
     await shot("09b-share");
     await click('[title="返回主机列表"]');
@@ -312,6 +317,10 @@ async function run(win) {
     await has("远端样报");
     await shot("11-remote");
     await click(".host-pill");
+    await has("正在配置主机：样报二号");
+    assert.equal(await js("document.querySelector('#local-start').checked"), false);
+    await click("#local-start");
+    await wait("document.querySelector('#local-start').checked");
     await click(".computer button", "切换");
     await has("夜航渡轮");
     await wait("!document.body.innerText.includes('远端样报')");
@@ -339,6 +348,8 @@ async function run(win) {
     win.setSize(940, 640);
     await click(".host-pill");
     await shot("17-small");
+    await has("正在配置主机：本机");
+    assert.equal(await js("document.querySelector('#local-start').checked"), true);
     await click(".computer button", "切换");
     await has("远端样报");
     await shot("18-small-remote");

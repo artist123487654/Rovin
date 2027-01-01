@@ -62,12 +62,13 @@
   ```
 - **验收标准**：
   - 系统模式 `systemctl is-active yourradar.service` 返回 `active`；用户模式 `rovin-host` 正常监听 `8787`；
-  - 生成配对邀请（系统模式 `yourradar-pair` / 用户模式 `~/.local/bin/yourradar-pair`）可用。
+  - 选择扫码配对时，生成配对邀请（系统模式 `yourradar-pair` / 用户模式 `~/.local/bin/yourradar-pair`）可用。
 
 ### C. Android 客户端
 
 1. 从 [Releases](https://github.com/artist123487654/Rovin/releases) 下载 `Rovin-<ver>-universal.apk` 并安装。
-2. 扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
+2. 优先使用同一 Tailscale 个人账号直连。确认主机已开启直连（Linux 启动参数 `--tailscale`），在手机输入 Tailscale IPv4 或 MagicDNS 主机名。Linux 默认端口 `8787`，Windows 安装版使用 `:18787`。用直连时无需生成邀请或读取主机令牌。
+   扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
    在运行中的主机生成一次性配对邀请（Windows「设置 → 主机连接 → 连接其他设备」，或 Linux 运行 `yourradar-pair`），5 分钟内用手机扫码或粘贴。
 3. **验收标准**：手机端显示与主机一致的主机名和订阅/新闻内容。
 

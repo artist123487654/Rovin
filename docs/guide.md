@@ -16,11 +16,13 @@
 3. **接入研究 Agent 与「关于我」**
    - 在「设置 → 模型」选用主机已登录的 **Codex / Claude Code / Cursor Agent**，或通过 **OpenCode** 填入 API Key。
    - 点击左上角小鸟图标打开 **「关于我」**（`workspace/docs/ME.md`），写下你的项目与长期关注问题（也可直接在侧栏告诉 Agent 帮写）。
+   - 当前主机的 `TRIAGE_PROMPT.md` 存放初筛规则，`screening-profile.md` 存放初筛兴趣。可以让 Agent 修改，也可以手动编辑。兴趣留空时使用通用标准。保存设置前看一眼顶部主机名。
 4. **连接手机（Android）**
+   - 两台设备用同一 Tailscale 个人账号，主机开启直连后，手机输入 Tailscale IPv4 或 MagicDNS 主机名即可。默认端口 `8787`，Windows 安装版加 `:18787`。
+   - 手机对话中的「命令审批」默认逐次询问。在弹窗中核对主机和操作，选择「允许一次」或「拒绝」。聊天文字不能代替审批。
    - 扫码与粘贴邀请都需要 Tailscale HTTPS（https://*.ts.net），请先让两端加入同一 Tailscale 网络。
    - Windows 打开「设置 → 主机连接 → 连接其他设备」生成二维码（Linux 运行 `yourradar-pair`），5 分钟内用手机扫码即可（一次性有效）。
    - 其他主机请展开「手动连接」，填写可信的 HTTPS 服务地址和访问令牌。
-   - 同一 Tailscale 账号设备也可直接填写主机名或 Tailscale IP 与端口连接。
 
 ---
 

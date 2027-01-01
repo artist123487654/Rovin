@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
@@ -44,6 +45,134 @@ class MobileApiClient {
   static const Duration requestTimeout = Duration(seconds: 15);
   static const int _maxSameOriginRedirects = 2;
 
+  static bool _tailIP(String value) {
+    final ip = InternetAddress.tryParse(value);
+    if (ip == null ||
+        ip.type != InternetAddressType.IPv4 ||
+        ip.address != value) {
+      return false;
+    }
+    final bytes = ip.rawAddress;
+    return bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
+  }
+
+  static Future<String> _vpnAddress() async {
+    final source = await const MethodChannel('yourradar/vault')
+        .invokeMethod<String>('vpnAddress');
+    if (source == null || !_tailIP(source)) {
+      throw const MobileApiException('请在手机上连接 Tailscale 后重试');
+    }
+    return source;
+  }
+
+  /// Pin MagicDNS to one IPv4 address. A reconnect never follows a changed DNS record.
+  static Future<String> resolveDirect(String input) async {
+    const invalid = MobileApiException(
+      '请输入 Tailscale IPv4 或 MagicDNS 主机名，可带端口',
+    );
+    final match = RegExp(r'^(?:http://)?([a-z0-9.-]+)(?::([0-9]{1,5}))?/?$')
+        .firstMatch(input.trim().toLowerCase());
+    if (match == null) throw invalid;
+    final host = match[1]!.replaceFirst(RegExp(r'\.$'), '');
+    final port = int.parse(match[2] ?? '8787');
+    if (port < 1 || port > 65535) throw invalid;
+    var ip = host;
+    if (!_tailIP(host)) {
+      if (RegExp(r'^[0-9.]+$').hasMatch(host) ||
+          (host.contains('.') && !host.endsWith('.ts.net')) ||
+          !host
+              .split('.')
+              .every(
+                (part) =>
+                    RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
+                        .hasMatch(part),
+              )) {
+        throw invalid;
+      }
+      await _vpnAddress();
+      try {
+        final addresses = await InternetAddress.lookup(
+          host,
+          type: InternetAddressType.IPv4,
+        ).timeout(const Duration(seconds: 6));
+        ip = addresses.map((a) => a.address).toSet().single;
+        if (!_tailIP(ip)) throw invalid;
+      } catch (_) {
+        throw const MobileApiException('找不到这台主机，请检查 MagicDNS 或改用 Tailscale IP');
+      }
+    }
+    return 'tailscale://$ip:$port';
+  }
+
+  static bool isDirect(String url) => url.startsWith('tailscale://');
+
+  Future<http.Response> sendHost(
+    Uri uri,
+    String method,
+    String token, {
+    String? body,
+    Duration timeout = requestTimeout,
+  }) async {
+    final direct = uri.scheme == 'tailscale';
+    http.Client? bound;
+    try {
+      if (direct) {
+        if (!_tailIP(uri.host) || !uri.hasPort || token.isNotEmpty) {
+          throw const MobileApiException('直连只支持 Tailscale 地址，无需令牌');
+        }
+        final source = await _vpnAddress();
+        if (_injectedClient == null) {
+          final io = HttpClient()
+            ..findProxy = ((_) => 'DIRECT')
+            ..connectionTimeout = const Duration(seconds: 6)
+            ..connectionFactory = (target, _, _) => Socket.startConnect(
+              InternetAddress(target.host),
+              target.port,
+              sourceAddress: InternetAddress(source),
+            );
+          bound = IOClient(io);
+        }
+      }
+      final request =
+          http.Request(method, direct ? uri.replace(scheme: 'http') : uri)
+            ..followRedirects = false
+            ..maxRedirects = 0
+            ..headers['Accept'] = 'application/json';
+      if (direct) {
+        request.headers['X-Rovin-Direct'] = '1';
+        request.headers['Host'] = uri.authority;
+      } else {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = body;
+      }
+      final streamed = await (bound ?? transport)
+          .send(request)
+          .timeout(timeout);
+      final response = await http.Response.fromStream(streamed)
+          .timeout(timeout);
+      if (direct &&
+          (response.statusCode == 401 || response.statusCode == 403)) {
+        throw const MobileApiException('直连未获授权，请检查两台设备是否属于同一 Tailscale 账号');
+      }
+      if (direct && response.statusCode >= 300 && response.statusCode < 400) {
+        throw const MobileApiException('直连不接受重定向');
+      }
+      return response;
+    } on MobileApiException {
+      rethrow;
+    } catch (_) {
+      if (direct) {
+        throw const MobileApiException('直连失败，请检查 Tailscale、主机直连开关和端口');
+      }
+      rethrow;
+    } finally {
+      bound?.close();
+    }
+  }
+
   /// Returns null when [rawUrl] is a valid HTTPS or loopback-only HTTP base URL,
   /// otherwise returns a human-readable Chinese error message.
   static String? validateBaseUrl(String rawUrl) {
@@ -60,6 +189,15 @@ class MobileApiClient {
       return '服务地址不需要包含查询参数或锚点';
     }
     final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'tailscale' &&
+        isDirect(trimmed) &&
+        _tailIP(uri.host) &&
+        uri.hasPort &&
+        uri.port > 0 &&
+        uri.port <= 65535 &&
+        uri.path.isEmpty) {
+      return null;
+    }
     if (scheme == 'https') {
       return null;
     }
@@ -290,14 +428,13 @@ class MobileApiClient {
     String timeoutMessage = '连接情报服务超时，请检查网络或服务状态',
   }) async {
     final cleanToken = token.trim();
-    if (cleanToken.isEmpty) {
+    if (cleanToken.isEmpty && initialUri.scheme != 'tailscale') {
       throw const MobileApiException('请先配置访问令牌');
     }
     if (cleanToken.contains('\r') || cleanToken.contains('\n')) {
       throw const MobileApiException('访问令牌包含非法换行字符');
     }
 
-    final client = transport;
     final shared =
         initialUri.host.endsWith('.ts.net') && initialUri.port == 8743;
     const unavailable = '无法连接电脑上的 Rovin，请确认电脑已开启手机共享，且两端已连接 Tailscale。';
@@ -305,16 +442,12 @@ class MobileApiClient {
     try {
       var currentUri = initialUri;
       for (var hop = 0; hop <= _maxSameOriginRedirects; hop++) {
-        final request = http.Request(method, currentUri)
-          ..followRedirects = false
-          ..maxRedirects = 0
-          ..headers['Authorization'] = 'Bearer $cleanToken'
-          ..headers['Accept'] = 'application/json';
-
-        final streamed = await client.send(request).timeout(timeout);
-        final response = await http.Response.fromStream(streamed)
-            .timeout(timeout);
-
+        final response = await sendHost(
+          currentUri,
+          method,
+          cleanToken,
+          timeout: timeout,
+        );
         final code = response.statusCode;
         if (code == 301 ||
             code == 302 ||

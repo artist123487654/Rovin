@@ -204,6 +204,9 @@ class TestHost(unittest.TestCase):
             self.assertIn("error",self.api("control/approval",action))
             self.assertIsNone(jobs.approval("main"))
 
+    def test_host_version(self):
+        self.assertEqual(self.api("control/config", {})["hostVersion"], host.HOST_VERSION)
+
     def test_invitation(self):
         from urllib.error import HTTPError
         code=self.api("control/invite",{})["code"]

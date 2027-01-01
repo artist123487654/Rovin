@@ -181,6 +181,8 @@ def ask(thread, request, proc, cancel=None):
                and not (cancel and cancel.is_set()) and proc.poll() is None):
             if item[1].wait(.2):
                 return item[2] and not stop_turn.is_set() and not (cancel and cancel.is_set())
+        if time.monotonic() >= deadline:
+            request["timed_out"] = True
         return False
     finally:
         with _lock:
@@ -782,6 +784,7 @@ def execute(row, cfg, worker_id=None, lease_ttl=LEASE_TTL):
                 return
 
     reply, status, blocked = "", "failed", False
+    denial_reason = ""
     harness_error, before_issue = "", ""
     with _lock:
         _turn_stops[row["id"]] = turn_stop
@@ -797,10 +800,14 @@ def execute(row, cfg, worker_id=None, lease_ttl=LEASE_TTL):
                     write_stdin(json.dumps({"id": req["id"], "allow": allowed}) + "\n")
                 blocked |= not allowed
                 if not allowed:
+                    denial_reason = ("审批已超时，操作未执行。请重新发送请求并在两分钟内审批。"
+                                     if req.get("timed_out") else "已拒绝本次操作。如需执行，请重新发送请求。")
                     before_issue = reply
                     activity["blocked"] = True
                 continue
             if event.get("blocked"):
+                if row["source"] == "user" and not request["review"]:
+                    denial_reason = "命令审批已关闭。请选择「逐次询问」后重新发送请求。"
                 blocked = True
                 activity["blocked"] = True
                 before_issue = reply
@@ -850,7 +857,7 @@ def execute(row, cfg, worker_id=None, lease_ttl=LEASE_TTL):
     if was_stopped:
         return "cancelled", reply or "已停止"
     notes = []
-    denial = "本次需要额外授权的操作已拒绝。"
+    denial = denial_reason or "本次需要额外授权的操作已拒绝。"
     if blocked and not reply.rstrip().endswith(denial):
         notes.append(denial)
     # Harness text may be cumulative or a replacement final message. A preamble

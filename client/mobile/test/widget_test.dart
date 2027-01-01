@@ -512,7 +512,7 @@ void main() {
         await tester.enterText(input, '保留我的草稿');
         await tester.pumpAndSettle();
         await capture('composer');
-        expect(find.byTooltip('命令审批'), findsNothing);
+        expect(find.byTooltip('命令审批'), findsOneWidget);
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('选择模型'));

@@ -420,6 +420,10 @@ function App() {
         if (request !== homeRequest.current) return;
         fail(message(e));
         status(false);
+        if (request === 1) {
+          panel("hosts");
+          showSettings(true);
+        }
       })
       .finally(() => {
         if (manual) setTimeout(() => spin(false), 580);

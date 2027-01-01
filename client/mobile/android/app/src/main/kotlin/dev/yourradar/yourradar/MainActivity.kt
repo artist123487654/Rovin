@@ -16,6 +16,19 @@ class MainActivity : FlutterActivity() {
                 } catch (_: Exception) {
                     result.success(null)
                 }
+                "vpnAddress" -> {
+                    val local = runCatching {
+                        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+                        val vpn = cm.activeNetwork ?: return@runCatching null
+                        if (cm.getNetworkCapabilities(vpn)?.hasTransport(
+                                android.net.NetworkCapabilities.TRANSPORT_VPN) != true) return@runCatching null
+                        cm.getLinkProperties(vpn)?.linkAddresses?.map { it.address }?.firstOrNull {
+                            val b = it.address
+                            b.size == 4 && b[0].toInt() == 100 && b[1].toInt() in 64..127
+                        }?.hostAddress
+                    }.getOrNull()
+                    result.success(local)
+                }
                 "scanPair" -> scan(result)
                 "sealMobileToken", "unsealMobileToken" -> try {
                     result.success(secret("mobile_token", "yourradar.mobile.token.v1",

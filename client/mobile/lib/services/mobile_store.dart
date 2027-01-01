@@ -126,7 +126,8 @@ class MobileStore {
     final key = normalizeBaseKey(baseUrl);
     _memoryToken = clean;
     _memoryTokenBaseUrl = clean.isEmpty ? '' : key;
-    if (!persistToken || clean.isEmpty || key.isEmpty) return false;
+    // Direct hosts have no bearer credential. Keep their address in the same host list.
+    if (!persistToken || key.isEmpty || (clean.isEmpty && !key.startsWith('tailscale://'))) return false;
     try {
       final vault = await _vault();
       vault[key] = clean;

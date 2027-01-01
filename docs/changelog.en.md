@@ -2,6 +2,14 @@
 
 > [简体中文](changelog.md)
 
+## Rovin 0.1.2 Beta
+
+- Android connects by Tailscale IPv4 or MagicDNS name with same-account direct access enabled. QR, pasted invites and tokens remain available.
+- Review commands in Android chats. The host distinguishes disabled review, denial and timeout.
+- Windows can reopen a remote connection without starting the local host. Settings identifies the active host.
+- Blank screening interests use a general filter. Existing preferences are preserved.
+- Desktop and Android show client and host versions separately. Older hosts may report no version. Host upgrades remain manual.
+
 ## Rovin 0.1.1 Beta
 
 - Windows and Android Beta clients fall back to GitHub’s public release feed when the API rate limit is reached. The fallback opens the release page.

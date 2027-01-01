@@ -126,6 +126,10 @@ async function connections(local, test) {
       busy = false;
     }
   }
-  return { manage, current: () => active };
+  async function selectLocal() {
+    if (busy) throw Error(mt("hostBusy"));
+    if (active !== local) await persist(saved, local);
+  }
+  return { manage, current: () => active, selectLocal };
 }
 module.exports = { connections };

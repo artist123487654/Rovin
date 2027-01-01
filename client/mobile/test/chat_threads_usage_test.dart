@@ -279,9 +279,9 @@ void main() {
       await tester.tap(find.text('对话').last);
       await tester.pumpAndSettle();
 
-      // Approval entry & pending approval banner are removed.
-      expect(find.byTooltip('命令审批'), findsNothing);
-      expect(find.text('查看待审批操作'), findsNothing);
+      // Approval entry and pending requests are visible in the active chat.
+      expect(find.byTooltip('命令审批'), findsOneWidget);
+      expect(find.text('查看待审批操作'), findsOneWidget);
 
       String? copied;
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -366,7 +366,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('主会话'), findsOneWidget);
 
-      // Create new thread and send a message (must pass 32-hex thread id & review: false).
+      // Create new thread and send a message (must pass 32-hex thread id & review: true).
       await tester.tap(find.byTooltip('新建会话'));
       await tester.pumpAndSettle();
       expect(find.text('新会话'), findsOneWidget);
@@ -380,7 +380,7 @@ void main() {
       expect(controller.sentPayloads.length, 1);
       final newThreadId = controller.sentPayloads.first['thread'] as String;
       expect(RegExp(r'^[0-9a-f]{32}$').hasMatch(newThreadId), isTrue);
-      expect(controller.sentPayloads.first['review'], false);
+      expect(controller.sentPayloads.first['review'], true);
       expect(find.text('已收到：新建会话测试消息'), findsOneWidget);
 
       // Rename current thread via header options.

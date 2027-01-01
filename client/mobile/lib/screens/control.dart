@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/mobile_models.dart';
+import '../services/mobile_api_client.dart';
 import '../services/mobile_controller.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
@@ -121,6 +122,7 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsState extends State<SettingsTab> {
   MobileController get c => widget.controller;
+  final direct = TextEditingController();
   final url = TextEditingController(), token = TextEditingController();
   bool busy = false, reconnecting = false;
   String message = '';
@@ -142,6 +144,9 @@ class _SettingsState extends State<SettingsTab> {
   }
 
   void refreshSettings() {
+    if (!modelsOpen && widget.updateController != null) {
+      unawaited(_readHostVersion());
+    }
     if (!modelsOpen || dirty || busy || !c.isConfigured) return;
     final token = c.token;
     unawaited(
@@ -166,7 +171,7 @@ class _SettingsState extends State<SettingsTab> {
   @override
   void dispose() {
     c.removeListener(changed);
-    for (final f in [url, token]) {
+    for (final f in [url, token, direct]) {
       f.dispose();
     }
     super.dispose();
@@ -287,7 +292,7 @@ class _SettingsState extends State<SettingsTab> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr(ctx, '移除已保存的连接？')),
-          content: Text(tr(ctx, '再次连接 {0} 时需要重新输入令牌。', [url])),
+          content: Text(MobileApiClient.isDirect(url) ? url : tr(ctx, '再次连接 {0} 时需要重新输入令牌。', [url])),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -415,9 +420,16 @@ class _SettingsState extends State<SettingsTab> {
     }
   }
 
-  Future<void> connect({String? credential}) async {
+  Future<void> connectDirect() async {
+    final address = await MobileApiClient.resolveDirect(direct.text);
+    if (!mounted) return;
+    await connect(credential: '', target: address);
+    if (mounted) direct.clear();
+  }
+
+  Future<void> connect({String? credential, String? target}) async {
     final result = await c.saveConnection(
-      baseUrl: url.text.trim(),
+      baseUrl: target ?? url.text.trim(),
       token:
           credential ??
           (token.text.isEmpty && url.text.trim() == c.config.baseUrl
@@ -433,7 +445,8 @@ class _SettingsState extends State<SettingsTab> {
     dirty = false;
     draft = {};
     connectedUrl = null;
-    message = result.sealedInKeystore ? '已连接主机' : '已连接，本次关闭后需重新连接';
+    if (target != null) url.text = target;
+    message = (target != null || result.sealedInKeystore) ? '已连接主机' : '已连接，本次关闭后需重新连接';
   }
 
   Widget field(
@@ -813,9 +826,18 @@ class _SettingsState extends State<SettingsTab> {
                                   ),
                                   const SizedBox(height: 6),
                                 ],
-                                info(
-                                  loc.text('扫码或粘贴邀请需要 Tailscale HTTPS（*.ts.net）。请先让手机和主机加入同一 Tailscale 网络，再从主机生成邀请。'),
+                                field(
+                                  direct,
+                                  loc.text('Tailscale 同账号直连'),
+                                  '100.x.x.x:8787 / my-host',
+                                  suffix: IconButton(
+                                    tooltip: loc.text('直连'),
+                                    onPressed: busy ? null : () => run(connectDirect),
+                                    icon: const Icon(Icons.arrow_forward_rounded),
+                                  ),
                                 ),
+                                const SizedBox(height: 6),
+                                info(loc.text('主机需开启直连。扫码或粘贴邀请需 Tailscale HTTPS。')),
                                 const SizedBox(height: 12),
                                 Row(
                                   children: [
@@ -1355,7 +1377,31 @@ class _SettingsState extends State<SettingsTab> {
     };
   }
 
+  String _hostVersion = '';
+  String _versionHost = '';
+
+  Future<void> _readHostVersion() async {
+    if (!c.isConfigured) return;
+    final host = c.config.baseUrl;
+    final token = c.token;
+    var version = '';
+    try {
+      final data = await c.callHost('config');
+      final raw = data['hostVersion'];
+      if (raw is String && raw.length < 64 && parseSemver(raw) != null) {
+        version = normalizeVersion(raw);
+      }
+    } catch (_) {}
+    if (mounted && host == c.config.baseUrl && token == c.token) {
+      setState(() {
+        _versionHost = host;
+        _hostVersion = version;
+      });
+    }
+  }
+
   Future<void> _handleUpdateTap(UpdateController u) async {
+    unawaited(_readHostVersion());
     if (u.checking) return;
     if (u.hasUnignoredUpdate) {
       await showUpdateSheet(context, u);
@@ -1382,6 +1428,11 @@ class _SettingsState extends State<SettingsTab> {
     return ListenableBuilder(
       listenable: u,
       builder: (_, _) {
+        final latest = u.result?.latestVersion;
+        final hostVersion = _versionHost == c.config.baseUrl ? _hostVersion : '';
+        final hostUpdate = hostVersion.isNotEmpty && latest != null &&
+            (!isPrereleaseVersion(latest) || isPrereleaseVersion(hostVersion)) &&
+            compareSemver(latest, hostVersion) > 0;
         final trailing = u.checking
             ? const SizedBox(
                 width: 16,
@@ -1428,12 +1479,14 @@ class _SettingsState extends State<SettingsTab> {
               fontWeight: FontWeight.w500,
             ),
           ),
-          subtitle: u.hasUpdate || u.checking
-              ? Text(
-                  _updateSubtitle(context, u),
-                  style: TextStyle(color: p.muted, fontSize: 12.5),
-                )
-              : null,
+          subtitle: Text([
+            if (u.hasUpdate || u.checking) _updateSubtitle(context, u),
+            if (c.isConfigured)
+              hostVersion.isEmpty
+                  ? loc.text('主机版本未知')
+                  : loc.text('主机 v{0}', [hostVersion]) +
+                      (hostUpdate ? ' · ${loc.text('有新版')}' : ''),
+          ].join('\n'), style: TextStyle(color: p.muted, fontSize: 12.5)),
           trailing: trailing,
           onTap: () => _handleUpdateTap(u),
         );
@@ -1469,6 +1522,105 @@ class _ChatState extends State<ChatTab> {
   String effort = 'auto', model = '', engine = '';
   Map<String, dynamic> _hostConfig = const {};
   String currentThread = 'main';
+  final _reviews = <String, String>{};
+  Map<String, dynamic>? _approval;
+  bool _deciding = false;
+  String get _review => _reviews[currentThread] ?? 'ask';
+
+  Future<void> _chooseReview() async {
+    final thread = currentThread;
+    final host = c.config.baseUrl;
+    final token = c.token;
+    final loc = l10n(context);
+    final mode = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(loc.text('命令审批')),
+        children: [
+          for (final entry in const {
+            'ask': '逐次询问', 'deny': '自动拒绝', 'auto': '自动审批',
+          }.entries)
+            ListTile(
+              leading: Icon(_review == entry.key
+                  ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+              title: Text(loc.text(entry.value)),
+              onTap: () => Navigator.pop(ctx, entry.key),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || mode == null) return;
+    if (mode == 'auto' && await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(loc.text('自动审批')),
+        content: Text(loc.text('自动审批会允许执行命令和修改文件，仅对本对话之后手动发送的消息生效。')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(loc.text('取消'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(loc.text('自动审批'))),
+        ],
+      ),
+    ) != true) {
+      return;
+    }
+    if (mounted && thread == currentThread && token == c.token && host == c.config.baseUrl) {
+      setState(() => _reviews[thread] = mode);
+    }
+  }
+
+  Future<void> _reviewRequest() async {
+    final req = _approval;
+    if (req == null || _deciding) return;
+    final thread = currentThread;
+    final host = c.config.baseUrl;
+    final token = c.token;
+    final loc = l10n(context);
+    final allow = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(loc.text(req['title'].toString())),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(Uri.tryParse(host)?.authority ?? host),
+            const SizedBox(height: 12),
+            SelectableText(req['detail'].toString()),
+            const SizedBox(height: 16),
+            Text(loc.text('两分钟内未响应将自动拒绝。')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(loc.text('拒绝'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(loc.text('允许一次'))),
+        ],
+      ),
+    );
+    bool sameChat() => mounted && c.token == token &&
+        host == c.config.baseUrl && currentThread == thread;
+    if (!mounted || allow == null || !sameChat()) return;
+    if (_approval?['id'] != req['id'] || _deciding) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(loc.text('请求已失效'))));
+      return;
+    }
+    setState(() => _deciding = true);
+    try {
+      await c.callHost('approval', {'thread': thread, 'id': req['id'], 'allow': allow});
+      if (sameChat() && _approval?['id'] == req['id']) {
+        setState(() => _approval = null);
+      }
+    } catch (e) {
+      if (mounted && sameChat()) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(loc.message(e.toString()))));
+      }
+    } finally {
+      if (sameChat()) {
+        setState(() => _deciding = false);
+        unawaited(load());
+      }
+    }
+  }
+
   bool _threadPinned = false;
   ChatThreadDirectory directory = ChatThreadDirectory.empty;
   int _threadSeq = 0;
@@ -1553,6 +1705,8 @@ class _ChatState extends State<ChatTab> {
     }
     setState(() {
       currentThread = nextThread;
+      _approval = null;
+      _deciding = sending = false;
       if (pin) _threadPinned = true;
       turns = [];
       error = '';
@@ -2512,6 +2666,9 @@ class _ChatState extends State<ChatTab> {
       effort = 'auto';
       _nativeEfforts = const [];
       currentThread = 'main';
+      _approval = null;
+      _deciding = false;
+      _reviews.clear();
       _threadPinned = false;
       directory = ChatThreadDirectory.empty;
       _threadSeq++;
@@ -3067,7 +3224,7 @@ class _ChatState extends State<ChatTab> {
             ? {
                 'thread': threadId,
                 'effort': effort,
-                'review': false,
+                'review': _review == 'auto' ? 'auto' : _review == 'ask',
                 'text': widget.article == null
                     ? text
                     : '[${widget.article}] $text',
@@ -3103,10 +3260,16 @@ class _ChatState extends State<ChatTab> {
           unawaited(c.refreshHome());
         }
       }
-      if (send || jsonEncode(next) != jsonEncode(turns) || error.isNotEmpty) {
+      final pending = payload['approval'];
+      final approval = pending is Map<String, dynamic> &&
+          pending['id'] is String && pending['detail'] is String &&
+          pending['title'] is String ? pending : null;
+      if (send || approval?['id'] != _approval?['id'] ||
+          jsonEncode(next) != jsonEncode(turns) || error.isNotEmpty) {
         final follow =
             send || !scroll.hasClients || scroll.position.extentBefore < 48;
         setState(() {
+          _approval = approval;
           turns = next;
           error = '';
         });
@@ -3601,6 +3764,12 @@ class _ChatState extends State<ChatTab> {
                                 ),
                               ),
                       ),
+                      if (c.isConfigured && _approval != null)
+                        TextButton.icon(
+                          onPressed: _deciding ? null : _reviewRequest,
+                          icon: const Icon(Icons.shield_outlined, size: 18),
+                          label: Text(loc.text('查看待审批操作')),
+                        ),
                       if (c.isConfigured)
                         Container(
                           margin: EdgeInsets.fromLTRB(
@@ -3762,7 +3931,18 @@ class _ChatState extends State<ChatTab> {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip: loc.text('命令审批'),
+                                    onPressed: _chooseReview,
+                                    visualDensity: VisualDensity.compact,
+                                    iconSize: 19,
+                                    color: _review == 'auto' ? p.coral : p.secondary,
+                                    icon: Icon(_review == 'ask'
+                                        ? Icons.shield_outlined
+                                        : _review == 'auto'
+                                        ? Icons.verified_user_outlined
+                                        : Icons.block),
+                                  ),
                                   ValueListenableBuilder(
                                     valueListenable: input,
                                     builder: (_, value, _) {

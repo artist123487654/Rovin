@@ -2,6 +2,16 @@
 /// Keys are the Chinese default strings (or structured catalog keys);
 /// values align with cross-platform Rovin terminology while fitting narrow phones.
 const Map<String, String> englishCatalog = {
+  'Tailscale 同账号直连': 'Tailscale · same account',
+  '直连': 'Connect directly',
+  '主机需开启直连。扫码或粘贴邀请需 Tailscale HTTPS。': 'Enable direct access on the host. QR and pasted invites require Tailscale HTTPS.',
+  '请在手机上连接 Tailscale 后重试': 'Connect this phone to Tailscale and try again.',
+  '请输入 Tailscale IPv4 或 MagicDNS 主机名，可带端口': 'Enter a Tailscale IPv4 address or MagicDNS name, optionally with a port.',
+  '找不到这台主机，请检查 MagicDNS 或改用 Tailscale IP': 'Check MagicDNS or try the Tailscale IP address.',
+  '直连只支持 Tailscale 地址，无需令牌': 'Use a Tailscale address without a token.',
+  '直连未获授权，请检查两台设备是否属于同一 Tailscale 账号': 'Access denied. Check that both devices use the same Tailscale account.',
+  '直连不接受重定向': 'Direct connections cannot follow redirects.',
+  '直连失败，请检查 Tailscale、主机直连开关和端口': 'Check Tailscale, direct access on the host, and the port.',
   // Bottom navigation bar (concise mobile labels)
   'nav.highlights': 'Today',
   'nav.news': 'News',
@@ -126,6 +136,9 @@ const Map<String, String> englishCatalog = {
   '选择模型': 'Model',
   '暂无可选模型': 'No models available',
   '全部': 'All',
+  '主机版本未知': 'Host version unknown',
+  '主机 v{0}': 'Host v{0}',
+  '请求已失效': 'Request expired',
   '命令审批': 'Command approval',
   '逐次询问': 'Ask every time',
   '自动审批': 'Auto-approve',

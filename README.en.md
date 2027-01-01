@@ -246,17 +246,17 @@ See [Data & Privacy](docs/privacy.en.md) for full details.
 
 ## Quick Start
 
-Current release: **v0.1.1 Beta** · Download from [GitHub Releases](https://github.com/artist123487654/Rovin/releases).
+Current release: **v0.1.2 Beta** · Download from [GitHub Releases](https://github.com/artist123487654/Rovin/releases).
 
 <table width="100%">
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      Run <code>Rovin-0.1.1-beta-windows-x64-setup.exe</code>. Bundles Python and Electron—no external runtime needed.
+      Run <code>Rovin-0.1.2-beta-windows-x64-setup.exe</code>. Bundles Python and Electron—no external runtime needed.
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      Install <code>Rovin-0.1.1-beta-universal.apk</code> and scan an invite on the same Tailscale network, or connect manually with an HTTPS URL and token.
+      Install <code>Rovin-0.1.2-beta-universal.apk</code> and enter the hostname or IP of a direct host on your Tailscale account. QR invites and HTTPS with a token also work.
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>
@@ -265,7 +265,15 @@ Current release: **v0.1.1 Beta** · Download from [GitHub Releases](https://gith
   </tr>
 </table>
 
-After installing, open **Settings → Collection & Analysis** and turn on automatic collection to start reading. Enable screening and research models whenever you are ready.
+### Your first edition
+
+1. **Choose your models.** Set up a screening model and a research agent in Settings. Skip this if you only want to read the original articles.
+2. **Start collecting.** Under Collection & Analysis, enable automatic collection and screening. Set how often to fetch and analyze stories and how long to keep them.
+3. **Tell Rovin what you’re working on.** Try this in chat and review the proposed changes.
+
+> I’m building an offline voice notes app. Add that project to About Me and put on-device speech recognition and Android battery use in my screening interests. Update the screening prompt to favor open-source projects with real device benchmarks and give paper abstracts lower priority.
+
+You can also edit `workspace/docs/ME.md` (About Me), `screening-profile.md` (interests), and `TRIAGE_PROMPT.md` (screening rules) in the connected host’s data directory. Changes to interests and rules take effect on the next screening run. [User guide](docs/guide.en.md)
 
 ### Let Your Agent Install It
 

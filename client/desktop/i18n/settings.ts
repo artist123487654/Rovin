@@ -1,4 +1,7 @@
 export const settingsZh = {
+  "settings.hostTarget": "正在配置主机：{name}",
+  "update.hostApp": "主机 · {name}",
+  "update.hostUnknown": "版本未知，主机未上报版本",
   "settings.title": "设置",
   "settings.common.back": "返回",
   "settings.common.close": "关闭",
@@ -178,6 +181,9 @@ export const settingsZh = {
 } as const;
 
 export const settingsEn: Record<keyof typeof settingsZh, string> = {
+  "settings.hostTarget": "Configuring host: {name}",
+  "update.hostApp": "Host · {name}",
+  "update.hostUnknown": "Version unknown · not reported by host",
   "settings.title": "Settings",
   "settings.common.back": "Back",
   "settings.common.close": "Close",

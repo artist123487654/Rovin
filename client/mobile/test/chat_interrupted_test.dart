@@ -99,8 +99,48 @@ UpdateController _silentUpdateController() => UpdateController(
 );
 
 void main() {
+  testWidgets('denial, expired requests and per-chat review', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = _ChatStateController()
+      ..approval = {'id': 'old', 'title': '执行命令', 'detail': 'change settings'};
+    final updates = _silentUpdateController();
+    await tester.pumpWidget(
+      YourRadarApp(mobileController: controller, updateController: updates),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('对话').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('查看待审批操作'));
+    await tester.pumpAndSettle();
+    controller.approval = {'id': 'new', 'title': '修改文件', 'detail': 'different'};
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('允许一次'));
+    await tester.pumpAndSettle();
+    expect(controller.decision, isNull);
+    await tester.tap(find.text('查看待审批操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('拒绝'));
+    await tester.pumpAndSettle();
+    expect(controller.decision, {'thread': 'main', 'id': 'new', 'allow': false});
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('命令审批'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自动拒绝'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'test');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(controller.sent?['review'], false);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    updates.dispose();
+  });
+
   testWidgets(
-    'long chat follows the latest turn, forwards effort, hides approval UI, and sends review false',
+    'long chat follows the latest turn, forwards effort, shows approval and requests review',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = _ChatStateController()
@@ -128,7 +168,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('answer 44').hitTestable(), findsOneWidget);
       expect(find.text('test-model'), findsOneWidget);
-      expect(find.byTooltip('命令审批'), findsNothing);
+      expect(find.byTooltip('命令审批'), findsOneWidget);
+      expect(find.text('查看待审批操作'), findsOneWidget);
+      await tester.tap(find.text('查看待审批操作'));
+      await tester.pumpAndSettle();
+      expect(find.text('sample operation'), findsOneWidget);
+      await tester.tap(find.text('允许一次'));
+      await tester.pumpAndSettle();
+      expect(controller.decision, {'thread': 'main', 'id': 'a1', 'allow': true});
       expect(find.text('查看待审批操作'), findsNothing);
       await tester.tap(find.byTooltip('思考强度'));
       await tester.pumpAndSettle();
@@ -138,9 +185,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
-      expect(controller.sent?['review'], false);
+      expect(controller.sent?['review'], true);
       expect(controller.sent?['effort'], 'xhigh');
-      expect(controller.decision, isNull);
+      expect(controller.decision?['id'], 'a1');
       expect(find.text('next turn').hitTestable(), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       updates.dispose();
@@ -206,7 +253,7 @@ void main() {
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
       expect(controller.sentTexts, ['继续刚才的分析']);
-      expect(controller.sent?['review'], false);
+      expect(controller.sent?['review'], true);
       expect(find.text('等待中'), findsOneWidget);
       expect(find.text('等待执行…'), findsOneWidget);
 

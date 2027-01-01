@@ -143,6 +143,18 @@ export function Settings({
   const [list, models] = useState<string[]>([]);
   const [q, search] = useState("");
   const [section, select] = useState(openHosts ? 3 : 0);
+  const targetHost = hosts.current === "local" ? t("common.localHost")
+    : hosts.list.find((h) => h.id === hosts.current)?.name;
+  const [hostBuild, setHostBuild] = useState<{version?: string; available?: boolean | null}>({});
+  useEffect(() => {
+    if (section !== 5) return;
+    let active = true;
+    setHostBuild({});
+    window.radar.request("host-version", { latest: updateInfo?.latestVersion })
+      .then((result) => { if (active) setHostBuild(result || {}); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [section, hosts.current, online, updateInfo?.checkedAt, updateInfo?.latestVersion]);
   const [baseline, loaded] = useState<Schedule>();
   const [cadence, revise] = useState<Schedule>();
   const [scheduleError, notify] = useState("");
@@ -993,6 +1005,9 @@ export function Settings({
     <Modal label={t("settings.title")} close={close}>
       <header>
         <h2>{t("settings.title")}</h2>
+        {targetHost && <small title={targetHost} style={{overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "45%"}}>
+          {t("settings.hostTarget", { name: targetHost })}
+        </small>}
         <span className="grow" />
         <div
           className="seg"
@@ -1310,6 +1325,18 @@ export function Settings({
                   >
                     {updateBadgeText}
                   </span>
+                </div>
+                <div className="update-summary" style={{ flexWrap: "wrap" }}>
+                  <div>
+                    <strong>{t("update.hostApp", { name: targetHost || "—" })}</strong>
+                    <small>{hostBuild.version ? "v" + hostBuild.version : t("update.hostUnknown")}</small>
+                  </div>
+                  {hostBuild.available != null && (
+                    <span className={"update-badge " + (hostBuild.available ? "update-available" : "up-to-date")}>
+                      {hostBuild.available ? t("update.badge.available", {version: updateInfo?.latestVersion || ""})
+                        : t("update.badge.upToDate")}
+                    </span>
+                  )}
                 </div>
                 <p className="update-status-text" role="status">
                   {updateStatusText}

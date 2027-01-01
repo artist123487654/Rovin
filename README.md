@@ -246,17 +246,17 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
 
 ## 快速开始
 
-当前版本：**v0.1.1 Beta** · 前往 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载对应安装包。
+当前版本：**v0.1.2 Beta** · 前往 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载对应安装包。
 
 <table width="100%">
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      下载 <code>Rovin-0.1.1-beta-windows-x64-setup.exe</code> 双击安装。内置 Python 与运行环境，无需额外依赖。
+      下载 <code>Rovin-0.1.2-beta-windows-x64-setup.exe</code> 双击安装。内置 Python 与运行环境，无需额外依赖。
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      下载 <code>Rovin-0.1.1-beta-universal.apk</code> 安装。在同一 Tailscale 网络内扫码配对，或用 HTTPS 地址和令牌手动连接。
+      下载 <code>Rovin-0.1.2-beta-universal.apk</code> 安装。同一 Tailscale 账号下，输入已开启直连的主机名或 IP 即可。也可以扫码或使用 HTTPS 地址和令牌。
     </td>
     <td width="33%" valign="top">
       <strong>Linux 主机</strong><br>
@@ -265,7 +265,15 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
   </tr>
 </table>
 
-首次打开后，在「设置 → 采集与分析」开启自动采集即可阅读原文；需要 AI 初筛和私人简报时，再填入初筛模型或接入研究 Agent。完整上手流程见 [使用指南](docs/guide.md)。
+### 第一次使用
+
+1. **配置模型**。在设置里选好初筛模型和研究 Agent。只读原文可以跳过这一步。
+2. **打开自动采集**。在「采集与分析」开启「自动采集与初筛」，设好采集频率、分析间隔和保留天数。
+3. **告诉 Rovin 你在做什么**。直接在对话里说，按提示确认修改。例如
+
+> 我在做一款离线语音笔记应用。请把项目背景写进「关于我」，把端侧语音识别和安卓功耗写进初筛兴趣。调整初筛提示词，优先保留有真机测试的开源项目，降低纯论文摘要的优先级。
+
+也可以手动编辑当前主机数据目录里的 `workspace/docs/ME.md`（关于我）、`screening-profile.md`（初筛兴趣）和 `TRIAGE_PROMPT.md`（筛选规则）。初筛兴趣和规则从下一轮生效。[使用指南](docs/guide.md)
 
 ### 让 Agent 帮你安装
 

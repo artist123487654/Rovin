@@ -16,11 +16,13 @@ Fresh installs keep automatic collection paused by default. Enable each layer wh
 3. **Connect a Research Agent & *About Me***
    - In **Settings → Models**, select a logged-in local CLI (**Codex / Claude Code / Cursor Agent**) or configure an API key via **OpenCode**.
    - Click the bird icon to edit **About Me** (`workspace/docs/ME.md`) with your projects and open questions—or just tell the agent in chat.
+   - The connected host stores screening rules in `TRIAGE_PROMPT.md` and interests in `screening-profile.md`. Ask in chat to edit them or change the files directly. Blank interests use general criteria. The settings header identifies the host that receives changes.
 4. **Connect Android**
+   - Enable direct access on the host and enter its Tailscale IPv4 address or MagicDNS name on the phone. Use the same personal account on both devices. The default port is `8787`. Use `:18787` for the Windows installer.
+   - In chat, use **Command approval** to review operations on the connected host. Approve once or decline in the dialog. A text reply does not authorize a command.
    - QR and pasted invites require Tailscale HTTPS (https://*.ts.net) and both devices on the same Tailscale network.
    - On Windows, open **Settings → Hosts → Connect another device** to generate a QR code (on Linux, run `yourradar-pair`). Scan on Android within 5 minutes (one-time invite).
    - For other hosts, choose **Manual connection** and enter a trusted HTTPS URL and access token.
-   - Devices on the same Tailscale account can also connect directly via hostname/IP and port.
 
 ---
 
