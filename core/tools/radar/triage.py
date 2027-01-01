@@ -343,7 +343,7 @@ Keep evidence against an existing assumption, including denials, reversals and d
 
 _OUTPUT_CONTRACT_EN = """Use English for the report, reasons and topic descriptions. Return one JSON object only.
 List only retained items in keep, which may be empty. Use the input group IDs exactly once for each retained item.
-Translate non-English headlines faithfully into English in translated_title. Preserve names, quantities and uncertainty. Leave it empty for English originals.
+Translate non-English headlines faithfully into English in translated_title. Preserve names, quantities and uncertainty. Leave it empty only for English originals. A product name in Latin script does not make a mixed-language headline English. Check every retained headline before returning the list.
 {
   "batch_summary": "One or two sentences about the key developments.",
   "keep": [{

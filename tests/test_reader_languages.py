@@ -92,6 +92,35 @@ class ReaderLanguages(unittest.TestCase):
         self.assertEqual(self.api("news/1")["content_language"], "en")
         self.assertEqual(self.calls, [])
 
+    def test_selected_headline_and_screening_preview_respect_language(self):
+        set_content_language(self.home, "en")
+        with IntelligenceDB(self.db) as db:
+            db.save_triage_batch([{
+                "group_id": 1, "decision": "keep", "last_triaged_seq": 1,
+                "translated_title": "New battery launch", "title_language": "en",
+                "title_source": "新型电池上市", "reason": "Production begins.",
+            }], model="screen")
+            mobile.publish_mobile_bundle(db, {"reviews": [
+                {"group_id": 1, "decision": "selected", "why": "Worth reading."}
+            ]})
+            self.assertEqual(mobile.build_mobile_snapshot(db)["stories"][0]["title"], "New battery launch")
+            self.assertEqual(mobile.build_news_list(db, source_id="test")["items"][0]["summary"], "Worth reading.")
+            with db.conn:
+                db.conn.execute("UPDATE story_reviews SET why=''")
+            self.assertEqual(mobile.build_news_list(db, source_id="test")["items"][0]["summary"], "Production begins.")
+            originals = mobile.build_news_list(db, scope="all", source_id="test")["items"]
+            self.assertEqual(next(item["summary"] for item in originals if item["id"] == 1), "Brief note")
+            set_content_language(self.home, "zh")
+            self.assertEqual(mobile.build_mobile_snapshot(db)["stories"][0]["title"], "新型电池上市")
+            self.assertEqual(mobile.build_news_list(db)["items"][0]["summary"], "Brief note")
+            set_content_language(self.home, "en")
+            with db.conn:
+                db.conn.execute("UPDATE story_groups SET canonical_title='Revised headline' WHERE id=1")
+            self.assertEqual(mobile.build_mobile_snapshot(db)["stories"][0]["title"], "Revised headline")
+            with db.conn:
+                db.conn.execute("UPDATE story_reviews SET title='Editor headline'")
+            self.assertEqual(mobile.build_mobile_snapshot(db)["stories"][0]["title"], "Editor headline")
+
     def test_summary_full_body_revision_and_target_never_share_a_cache_entry(self):
         set_content_language(self.home, "en")
         request = "news/1/translate"

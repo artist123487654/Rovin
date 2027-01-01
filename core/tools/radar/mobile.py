@@ -786,10 +786,16 @@ def build_mobile_snapshot(
     # 2. File by selection day. Editing a headline must not republish an older story.
     stories: list[dict[str, Any]] = []
     if "story_reviews" in tables and "story_groups" in tables:
+        # A review can select a story with just a reason. Reuse the screened
+        # headline for this language without overwriting the original or an edit.
+        columns = db._table_columns("triage_results") if "triage_results" in tables else set()
+        title_zh, title_en = _title_selectors("title_zh" in columns, "title_source" in columns)
+        headline = title_en if content_language(db.db_path.parent) == "en" else title_zh
+        join = "LEFT JOIN triage_results tr ON tr.group_id = g.id" if columns else ""
         srows = db.conn.execute(
-            """
+            f"""
             SELECT sr.group_id,
-                   sr.title AS curated_title,
+                   COALESCE(NULLIF(TRIM(sr.title), ''), {headline}) AS curated_title,
                    sr.summary AS curated_summary,
                    sr.why,
                    sr.category AS curated_category,
@@ -799,6 +805,7 @@ def build_mobile_snapshot(
                    g.lead_item_id
             FROM story_reviews sr
             JOIN story_groups g ON g.id = sr.group_id
+            {join}
             WHERE sr.decision = 'selected'
               AND sr.reviewed_at >= ? AND sr.reviewed_at < ?
             ORDER BY sr.reviewed_at DESC, sr.group_id DESC
@@ -1391,6 +1398,13 @@ def build_news_list(
         else "''"
     )
     summary_sel = "COALESCE(li.summary, '')" if has_items else "''"
+    if has_translation and norm_scope == "keep":
+        # The screened preview should explain why the host kept the story.
+        # Do not reuse a reason for a different headline or output language.
+        summary_sel = (
+            "CASE WHEN tr.title_language = ? AND tr.title_source = g.canonical_title "
+            f"THEN COALESCE(NULLIF(TRIM(tr.reason), ''), {summary_sel}) ELSE {summary_sel} END"
+        )
     select_params: list[Any] = []
     if has_items and clean_source:
         source_id_sel = (
@@ -1411,6 +1425,8 @@ def build_news_list(
         source_id_sel = "''"
         source_name_sel = "''"
 
+    if has_translation and norm_scope == "keep":
+        select_params.append(language)
     rows = db.conn.execute(
         f"""
         SELECT g.id,
