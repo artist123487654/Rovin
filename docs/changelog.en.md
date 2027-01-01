@@ -2,6 +2,12 @@
 
 > [简体中文](changelog.md)
 
+## Rovin 0.1.3 Beta
+
+- New feeds start with the last 24 hours of published stories plus up to 60 distinct undated items in feed order.
+- Previously collected feeds and local imports retain their existing behavior. Later polls remember the items skipped on the first fetch.
+- The host schedules retries per feed after HTTP 429, including across restarts. Update the Windows or Linux host to use these changes.
+
 ## Rovin 0.1.2 Beta
 
 - Android connects by Tailscale IPv4 or MagicDNS name with same-account direct access enabled. QR, pasted invites and tokens remain available.

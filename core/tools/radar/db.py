@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -40,7 +41,9 @@ def beijing_day_bounds(now: datetime | None = None) -> tuple[str, str]:
     end_bj = start_bj + timedelta(days=1)
     return format_iso_utc(start_bj), format_iso_utc(end_bj)
 
-SCHEMA_VERSION = "5"
+SCHEMA_VERSION = "6"
+FIRST_FETCH_WINDOW = timedelta(hours=24)
+FIRST_FETCH_UNDATED_LIMIT = 60
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -59,11 +62,19 @@ CREATE TABLE IF NOT EXISTS sources (
     last_modified TEXT NOT NULL DEFAULT '',
     last_fetch_at TEXT NOT NULL DEFAULT '',
     last_ok_at TEXT NOT NULL DEFAULT '',
+    retry_at TEXT NOT NULL DEFAULT '',
     last_status INTEGER NOT NULL DEFAULT 0,
     consecutive_errors INTEGER NOT NULL DEFAULT 0,
     last_error TEXT NOT NULL DEFAULT '',
     total_fetched INTEGER NOT NULL DEFAULT 0
 );
+
+-- Remember only the identities excluded from the first feed snapshot.
+CREATE TABLE IF NOT EXISTS initial_feed_skips (
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    guid_hash BLOB NOT NULL,
+    PRIMARY KEY (source_id, guid_hash)
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS story_groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -388,6 +399,7 @@ class IntelligenceDB:
             self._ensure_column("triage_results", "title_zh", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column("triage_results", "digested_at", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column("items", "content_zh", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column("sources", "retry_at", "TEXT NOT NULL DEFAULT ''")
             self.conn.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('seq', '0')"
             )
@@ -404,6 +416,7 @@ class IntelligenceDB:
         required_tables = {
             "meta",
             "sources",
+            "initial_feed_skips",
             "story_groups",
             "group_title_tokens",
             "items",
@@ -433,6 +446,8 @@ class IntelligenceDB:
             "SELECT value FROM meta WHERE key = 'seq'"
         ).fetchone()
         if not seq_row:
+            return False
+        if "retry_at" not in self._table_columns("sources"):
             return False
         triage_cols = self._table_columns("triage_results")
         if "title_zh" not in triage_cols or "digested_at" not in triage_cols:
@@ -572,12 +587,13 @@ class IntelligenceDB:
         items_added: int = 0,
     ) -> None:
         now_iso = fetched_at or format_iso_utc(utc_now())
-        with self.conn:
+        with self._write_tx():
             self.conn.execute(
                 """
                 UPDATE sources
                 SET last_fetch_at = ?,
                     last_ok_at = ?,
+                    retry_at = '',
                     last_status = ?,
                     consecutive_errors = 0,
                     last_error = '',
@@ -606,19 +622,21 @@ class IntelligenceDB:
         status: int,
         error: str,
         fetched_at: str | None = None,
+        retry_at: str = "",
     ) -> None:
         now_iso = fetched_at or format_iso_utc(utc_now())
-        with self.conn:
+        with self._write_tx():
             self.conn.execute(
                 """
                 UPDATE sources
                 SET last_fetch_at = ?,
                     last_status = ?,
                     consecutive_errors = consecutive_errors + 1,
-                    last_error = ?
+                    last_error = ?,
+                    retry_at = ?
                 WHERE id = ?
                 """,
-                (now_iso, status, error[:400], source_id),
+                (now_iso, status, error[:400], retry_at, source_id),
             )
 
     # ------------------------------------------------------------------
@@ -881,6 +899,57 @@ class IntelligenceDB:
                 group_id,
             ),
         )
+
+    def ingest_feed(self, source: dict[str, Any], entries: list[ParsedEntry], *,
+                    fetched_at: str, status: int, etag: str | None,
+                    last_modified: str | None) -> dict[str, Any]:
+        """Commit a feed snapshot, first-fetch exclusions and validators together.
+
+        Use the same identity as ingest_entries (explicit GUID or normalized URL).
+        Explicit local imports bypass this policy.
+        """
+        sid = source["id"]
+        with self._write_tx():
+            state = self.get_source_state(sid)
+            if not state or state["url"] != source["url"]:
+                raise ValueError("Source changed during fetch")
+            if not state["last_ok_at"]:
+                now = parse_iso_utc(fetched_at)
+                if now is None:
+                    raise ValueError("Missing fetch timestamp")
+                cutoff = now - FIRST_FETCH_WINDOW
+                undated = 0
+                omitted: set[str] = set()
+                seen: set[str] = set()
+                future: set[str] = set()
+                for entry in entries:
+                    if entry.guid in seen:
+                        continue
+                    seen.add(entry.guid)
+                    published = parse_iso_utc(entry.published_at)
+                    if published is None:
+                        undated += 1
+                        if undated > FIRST_FETCH_UNDATED_LIMIT:
+                            omitted.add(entry.guid)
+                    elif published < cutoff:
+                        omitted.add(entry.guid)
+                    elif published > now:
+                        future.add(entry.guid)
+                self.conn.executemany(
+                    "INSERT OR IGNORE INTO initial_feed_skips VALUES (?, ?)",
+                    ((sid, hashlib.sha256(key.encode()).digest()) for key in omitted),
+                )
+                # Future-dated items may become current, so don't mark them as historical.
+                accepted = [e for e in entries if e.guid not in omitted and e.guid not in future]
+            else:
+                skipped = {row[0] for row in self.conn.execute(
+                    "SELECT guid_hash FROM initial_feed_skips WHERE source_id=?", (sid,))}
+                accepted = ([e for e in entries if hashlib.sha256(e.guid.encode()).digest() not in skipped]
+                            if skipped else entries)
+            result = self.ingest_entries(source, accepted, fetched_at=fetched_at)
+            self.record_source_success(sid, status=status, etag=etag, last_modified=last_modified,
+                                       fetched_at=fetched_at, items_added=result["inserted"])
+            return {**result, "filtered": len(entries) - len(accepted)}
 
     def ingest_entries(
         self,
@@ -1921,7 +1990,8 @@ class IntelligenceDB:
                     or (now_dt - last_fetch_dt).total_seconds() >= interval_sec
                 )
             )
-            d["due_now"] = due_now
+            retry_at = parse_iso_utc(d.get("retry_at"))
+            d["due_now"] = (d["enabled"] and now_dt >= retry_at) if retry_at else due_now
             out.append(d)
         return out
 

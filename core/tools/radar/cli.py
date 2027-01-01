@@ -188,7 +188,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch = sub.add_parser("fetch", parents=[common], help="Fetch due RSS/Atom sources")
     p_fetch.add_argument("--source", "-s", action="append", help="Only fetch specific source ID (repeatable)")
     p_fetch.add_argument("--category", "-c", help="Only fetch sources in category")
-    p_fetch.add_argument("--force", "-f", action="store_true", help="Ignore interval_minutes and conditional cache")
+    p_fetch.add_argument("--force", "-f", action="store_true", help="Ignore interval and cache, respecting HTTP 429 cooldowns")
     p_fetch.add_argument("--concurrency", type=int, default=6, help="Max concurrent workers (default: 6)")
     p_fetch.add_argument("--per-host-delay", type=float, default=1.0, help="Min seconds between requests per host")
     p_fetch.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout in seconds")
@@ -554,8 +554,13 @@ def run_cli(argv: list[str] | None = None) -> int:
                     )
                     print(
                         f"入库统计: +{res['inserted']} 新条目, {res['updated']} 更新, "
-                        f"{res['new_groups']} 新主题组, {res['duplicates']} 重复跳过"
+                        f"{res['new_groups']} 新主题组, {res['duplicates']} 重复跳过, {res['filtered']} 首次采集规则过滤"
                     )
+                    attempted = {r["source_id"] for r in res["results"]}
+                    for sid, retry_at in res["rate_limited_until"].items():
+                        if sid in attempted:
+                            continue
+                        print(f"  [429] {sid} 限流中，{retry_at} 起重试")
                     for r in res["results"]:
                         if r["outcome"] == "error":
                             print(f"  [ERR] {r['source_id']}: {r['error']}")
@@ -814,6 +819,8 @@ def run_cli(argv: list[str] | None = None) -> int:
                     for s in rows:
                         en = "ON " if s["enabled"] else "OFF"
                         due = "DUE" if s["due_now"] else "OK "
+                        if s.get("retry_at") and s["enabled"] and not s["due_now"]:
+                            due = f"429 等待至 {s['retry_at']}"
                         err = f" err={s['consecutive_errors']}({s['last_error'][:40]})" if s["consecutive_errors"] else ""
                         print(
                             f"  [{en}|{due}] {s['id']} ({s['category'] or '-'}) "

@@ -246,17 +246,17 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
 
 ## 快速开始
 
-当前版本：**v0.1.2 Beta** · 前往 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载对应安装包。
+当前版本：**v0.1.3 Beta** · 前往 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载对应安装包。
 
 <table width="100%">
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      下载 <code>Rovin-0.1.2-beta-windows-x64-setup.exe</code> 双击安装。内置 Python 与运行环境，无需额外依赖。
+      下载 <code>Rovin-0.1.3-beta-windows-x64-setup.exe</code> 双击安装。内置 Python 与运行环境，无需额外依赖。
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      下载 <code>Rovin-0.1.2-beta-universal.apk</code> 安装。同一 Tailscale 账号下，输入已开启直连的主机名或 IP 即可。也可以扫码或使用 HTTPS 地址和令牌。
+      下载 <code>Rovin-0.1.3-beta-universal.apk</code> 安装。同一 Tailscale 账号下，输入已开启直连的主机名或 IP 即可。也可以扫码或使用 HTTPS 地址和令牌。
     </td>
     <td width="33%" valign="top">
       <strong>Linux 主机</strong><br>

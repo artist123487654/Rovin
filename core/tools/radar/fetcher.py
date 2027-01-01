@@ -13,7 +13,8 @@ import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
@@ -158,6 +159,7 @@ class HttpResult:
     error: str = ""
     final_url: str = ""
     timed_out: bool = False
+    retry_after: str = ""
 
 
 def _read_bounded(resp: Any, max_bytes: int) -> bytes:
@@ -261,6 +263,7 @@ def http_get(
         return HttpResult(
             status=int(err.code),
             error=f"HTTP {err.code}: {err.reason}",
+            retry_after=err.headers.get("Retry-After", "") if err.headers else "",
             final_url=err_url or url,
         )
     except (urllib.error.URLError, TimeoutError, OSError, zlib.error, ValueError) as exc:
@@ -296,6 +299,25 @@ def fetch_article_body(
     return "\n\n".join(paragraphs)
 
 
+def _retry_at(header: str, state: dict[str, Any], now: datetime) -> str:
+    """Honor Retry-After (seconds or HTTP date), otherwise back off 5 min to 6 h."""
+    value = (header or "").strip()
+    try:
+        if value.isascii() and value.isdecimal():
+            until = now + timedelta(seconds=int(value))
+        else:
+            until = parsedate_to_datetime(value)
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+        if until > now:
+            return format_iso_utc(until)
+    except (ValueError, TypeError, OverflowError):
+        pass
+    count = state.get("consecutive_errors", 0) if state.get("last_status") == 429 else 0
+    delay_minutes = min(360, 5 * 2 ** min(count, 7))
+    return format_iso_utc(now + timedelta(minutes=delay_minutes))
+
+
 def is_source_due(
     source_state: dict[str, Any] | None,
     interval_minutes: int,
@@ -304,6 +326,9 @@ def is_source_due(
 ) -> bool:
     if not source_state:
         return True
+    retry = parse_iso_utc(source_state.get("retry_at"))
+    if retry:
+        return now >= retry
     last_fetch = parse_iso_utc(source_state.get("last_fetch_at"))
     if last_fetch is None:
         return True
@@ -339,6 +364,8 @@ def fetch_sources(
 
     wanted_ids = set(source_ids) if source_ids else None
     to_fetch: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    retries: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    cooling: dict[str, str] = {}
     skipped_disabled = 0
     skipped_not_due = 0
 
@@ -352,6 +379,14 @@ def fetch_sources(
             continue
 
         state = db.get_source_state(src["id"]) or {}
+        # A synchronized round or a forced fetch must not defeat a server cooldown.
+        retry = parse_iso_utc(state.get("retry_at"))
+        if retry:
+            if now_dt >= retry:
+                retries.append((src, state))
+            else:
+                cooling[src["id"]] = state["retry_at"]
+            continue
         if not force and not together and not is_source_due(state, src["interval_minutes"], now=now_dt):
             skipped_not_due += 1
             continue
@@ -365,6 +400,8 @@ def fetch_sources(
             skipped_not_due = len(to_fetch)
             to_fetch.clear()
 
+    # A due retry is independent of the normal round and cannot pull it forward.
+    to_fetch.extend(retries)
     rate_limiter = HostRateLimiter(min_interval_sec=per_host_delay)
 
     def _worker(
@@ -385,6 +422,8 @@ def fetch_sources(
                 accept=DEFAULT_JSON_ACCEPT if is_json else DEFAULT_FEED_ACCEPT,
                 allow_private_hosts=allow_private_hosts,
             )
+            if res.status == 304 and not state.get("last_ok_at"):
+                return (src, res, [], "Unexpected HTTP 304 before first successful fetch")
             if res.error or res.status == 304:
                 return (src, res, [], res.error)
             if not (200 <= res.status < 300):
@@ -399,6 +438,7 @@ def fetch_sources(
     fetched_ok = 0
     not_modified = 0
     failed = 0
+    total_filtered = 0
     total_inserted = 0
     total_updated = 0
     total_duplicates = 0
@@ -409,10 +449,10 @@ def fetch_sources(
         workers = max(1, min(concurrency, len(to_fetch)))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {
-                pool.submit(_worker, src, state): src for src, state in to_fetch
+                pool.submit(_worker, src, state): (src, state) for src, state in to_fetch
             }
             for fut in as_completed(futures):
-                orig_src = futures[fut]
+                orig_src, state = futures[fut]
                 try:
                     result = fut.result()
                     if result is None:
@@ -427,8 +467,13 @@ def fetch_sources(
                 sid = src["id"]
                 if err:
                     failed += 1
+                    retry_at = ""
+                    if res.status == 429:
+                        retry_at = _retry_at(res.retry_after, state, now or utc_now())
+                        cooling[sid] = retry_at
+                        err = f"{err} · retry at {retry_at}"
                     db.record_source_error(
-                        sid, status=res.status, error=err, fetched_at=now_iso
+                        sid, status=res.status, error=err, fetched_at=now_iso, retry_at=retry_at
                     )
                     per_source_results.append(
                         {
@@ -437,6 +482,7 @@ def fetch_sources(
                             "status": res.status,
                             "outcome": "error",
                             "error": err,
+                            "retry_at": retry_at,
                         }
                     )
                 elif res.status == 304:
@@ -459,7 +505,8 @@ def fetch_sources(
                     )
                 else:
                     try:
-                        ing = db.ingest_entries(src, entries, fetched_at=now_iso)
+                        ing = db.ingest_feed(src, entries, fetched_at=now_iso, status=res.status,
+                                             etag=res.etag, last_modified=res.last_modified)
                     except Exception as exc:  # noqa: BLE001
                         failed += 1
                         err_msg = f"Ingest error: {exc}"
@@ -478,14 +525,7 @@ def fetch_sources(
                         continue
 
                     fetched_ok += 1
-                    db.record_source_success(
-                        sid,
-                        status=res.status,
-                        etag=res.etag,
-                        last_modified=res.last_modified,
-                        fetched_at=now_iso,
-                        items_added=ing["inserted"],
-                    )
+                    total_filtered += ing["filtered"]
                     total_inserted += ing["inserted"]
                     total_updated += ing["updated"]
                     total_duplicates += ing["duplicates"]
@@ -497,6 +537,7 @@ def fetch_sources(
                             "status": res.status,
                             "outcome": "ok",
                             "entries": len(entries),
+                            "filtered": ing["filtered"],
                             "inserted": ing["inserted"],
                             "updated": ing["updated"],
                             "duplicates": ing["duplicates"],
@@ -513,6 +554,8 @@ def fetch_sources(
         "failed": failed,
         "skipped_not_due": skipped_not_due,
         "skipped_disabled": skipped_disabled,
+        "rate_limited_until": cooling,
+        "filtered": total_filtered,
         "inserted": total_inserted,
         "updated": total_updated,
         "duplicates": total_duplicates,

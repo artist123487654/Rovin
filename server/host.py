@@ -13,7 +13,7 @@ from core.runtime import jobs
 from core.tools.radar.mobile import create_mobile_http_server
 
 
-HOST_VERSION = "0.1.2-beta"
+HOST_VERSION = "0.1.3-beta"
 
 
 def profile(data):

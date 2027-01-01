@@ -19,6 +19,7 @@ from core.runtime import jobs
 
 
 _BUNDLED_SKILL_HASHES = frozenset({
+    "20f720182939c8dd2cb12f230c74306d1f171387bf27740db59836ac5a5af4fc",  # 0.1.2 Beta
     "9ae38cc077d952353079a8400c8f26e7326d19fa4c45d1c38724672fffcdfa73",
     "9b04d1022fa51044ab5de2b85dc949333d6097e6a52430d025ef8c1fb104dbc1",
     "f076098fa35554b44499d2fff41ec0e4d93a8de492ef738fd292f7f2e3f8c27a",

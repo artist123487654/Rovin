@@ -40,7 +40,8 @@ radar brief --set "新进展" 按北京时间追加到当天。radar publish --f
 你可以自行搜索网页、寻找 RSS、编写和运行工具、分析数据，按研究需要建设和维护信源体系。
 
 - radar sources --match 名称 域名 查订阅，--failing-only 查看故障。radar source test URL 试读，radar source add URL --name 名称 --category 分类 注册订阅。已知网站但缺少订阅地址时，也可用 radar source discover URL 查看页面里的订阅链接。试读和接入都可用 --json-map FILE 读取公开 JSON。
-- radar fetch --source ID --force 立即拉取。radar source disable ID 停用并保留历史，enable ID 恢复，update ID 修改，restore 回退一次。
+- 新订阅首次采集只收最近 24 小时发布的文章。无有效日期的按源顺序另取前 60 条不同条目。试读返回数不等于入库数。
+- radar fetch --source ID --force 立即拉取。HTTP 429 会自动延迟重试，等待期间 --force 也不提前请求。不要因限流自行停用信源。radar source disable ID 停用并保留历史，enable ID 恢复，update ID 修改，restore 回退一次。
 - tools/custom 可放自写工具。radar import --source custom-blog --name Blog --file posts.json 导入 JSON 数组，每条含 title、url，可带 id、summary、date。--dry-run 试读。
 - 发现漏报、噪音或偏差时，可以自行调整初筛模型的提示词。radar triage-prompt 查看现有指引，--file prompt.md 或 --set "指引全文" 修改，下一轮初筛生效。--restore 回退上次修改，--reset 恢复默认。程序另行拼接兴趣摘要、短期关注和 JSON 输出格式。
 - radar triage-config --set-fetch-interval 60 设置每 60 分钟采集一轮，拉完后统一初筛。--pause 暂停自动采集、初筛和新闻分析，--resume 恢复。分析方式与保留期见 --help。YOURRADAR_HOME 中的 TRIAGE_PROMPT.md、RADAR.json 和 TRIAGE_CONFIG.json 分别管理初筛提示、短期关注和运行配置。缩短保留期会清理旧闻。radar triage --dry-run 仍会调用模型。

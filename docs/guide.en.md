@@ -30,6 +30,10 @@ Fresh installs keep automatic collection paused by default. Enable each layer wh
 
 In daily use, simply ask the agent (e.g., *"Subscribe to this blog's RSS"*). For exact CLI control (see Section 4 for environment setup):
 
+On the first successful fetch, Rovin keeps articles published in the past 24 hours, plus up to 60 distinct undated items in feed order. A preview may show a larger count. Rovin remembers which items it skipped. Later fetches can catch up after downtime without a rolling 24-hour cutoff or a 60-item cap.
+
+On HTTP 429, Rovin respects the feed’s retry time. Otherwise it waits five minutes and doubles the delay on repeated 429s, up to six hours. Other feeds continue normally. Even `--force` respects the cooldown. Check `radar sources --failing-only` for retry times. Manually disabled feeds stay disabled until you re-enable them.
+
 ### Subscribe to RSS / Atom
 ```text
 radar sources --match example.org                                     # 1. Check duplicates
