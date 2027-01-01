@@ -25,7 +25,8 @@
 </p>
 
 <p align="center">
-  <img alt="Rovin on Windows and Android: Daily Highlights, Daily Brief, and Opportunities" src="docs/images/rovin.png" width="100%">
+  <img alt="Rovin on Windows and Android showing the same daily brief" src="docs/images/rovin-en.png" width="100%"><br>
+  <sub>Windows and Android. All screenshots use sample data.</sub>
 </p>
 
 ---
@@ -125,7 +126,7 @@ Rovin organizes information by depth of analysis across four distinct reading sp
 No brief is a dead end. Open the original article side by side, ask follow-up questions in the agent sidebar, add your own judgment, or tell it to re-check the story next week.
 
 <p align="center">
-  <img alt="Rovin Desktop: reading an article alongside the Research Agent sidebar" src="docs/images/desktop-chat.png" width="100%">
+  <img alt="Asking Rovin to recheck two package mirrors in the morning" src="docs/images/desktop-chat-en.png" width="100%">
 </p>
 
 ### A Newspaper That Evolves With You
@@ -176,8 +177,8 @@ Screening and research models are configured independently. You can also skip mo
 Rovin uses a clean **Host + Client** architecture. Every client connects to your chosen host and shares one news library, research notes, bookmarks, and chat history.
 
 <p align="center">
-  <img alt="Android dark mode: Daily Brief" src="docs/images/mobile-home-dark.png" width="38%">&nbsp;&nbsp;
-  <img alt="Android dark mode: Screened News Feed" src="docs/images/mobile-news-dark.png" width="38%">
+  <img alt="Android dark mode: Daily Brief" src="docs/images/mobile-home-dark-en.png" width="38%">&nbsp;&nbsp;
+  <img alt="Android dark mode: Screened News Feed" src="docs/images/mobile-news-dark-en.png" width="38%">
 </p>
 
 <table width="100%">
@@ -203,16 +204,16 @@ Connect over LAN or **Tailscale** without exposing ports to the public internet.
 
 ## Running Costs
 
-**Process thousands of stories a day for a couple of dollars a month.**
+**Reading RSS feeds requires no paid model.** In our sample, screening 2,000 story groups a day with Qwen Flash cost about **$1 a month**. Adding four DeepSeek Flash research runs a day brought the estimated total to **$1.50–$2.00 a month**.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-en-dark.svg">
-    <img alt="Rovin Running Costs and Resource Footprint" src="docs/images/cost-en-light.svg" width="100%">
+    <img alt="Estimated monthly model costs in USD, plus storage, bandwidth and host memory" src="docs/images/cost-en-light.svg" width="100%">
   </picture>
 </p>
 
-<sub>Estimated from Dec 2026 sample runs. Actual costs depend on model pricing, article length, research frequency, and prompt cache hit rate; excludes ad-hoc chat, translation, external search tools, and server hosting. See [FAQ & cost breakdown](docs/faq.en.md#2-running-costs-and-resource-footprint).</sub>
+<sub>USD estimates for 30 days based on December 2026 samples. Your provider’s rates, article length and cache hits affect the total. Extra chat, on-demand translation, external search and hosting are excluded. <a href="docs/faq.en.md#2-running-costs-and-resource-footprint">See the cost breakdown</a>.</sub>
 
 The built-in **Activity** view breaks down token usage across screening, automatic research, and chat, and lets you inspect or stop background runs at any time.
 
@@ -221,8 +222,8 @@ The built-in **Activity** view breaks down token usage across screening, automat
 
 <table>
   <tr>
-    <td width="72%" valign="top"><img alt="Windows Activity & background tasks" src="docs/images/desktop-stats.png" width="100%"></td>
-    <td width="28%" valign="top"><img alt="Android Activity & usage details" src="docs/images/mobile-stats.png" width="100%"></td>
+    <td width="72%" valign="top"><img alt="Windows Activity & background tasks" src="docs/images/desktop-stats-en.png" width="100%"></td>
+    <td width="28%" valign="top"><img alt="Android Activity & usage details" src="docs/images/mobile-stats-en.png" width="100%"></td>
   </tr>
 </table>
 
@@ -267,8 +268,10 @@ Current release: **v0.1.3 Beta** · Download from [GitHub Releases](https://gith
 
 ### Your first edition
 
+For the English interface on Windows, click the gear icon and select **English** at the top of Settings.
+
 1. **Choose your models.** Set up a screening model and a research agent in Settings. Skip this if you only want to read the original articles.
-2. **Start collecting.** Under Collection & Analysis, enable automatic collection and screening. Set how often to fetch and analyze stories and how long to keep them.
+2. **Start collecting.** Under **Collection & Analysis**, enable **Automatic collection and screening**. Without a model, read the originals under **News Feed → All**. Set how often to fetch and analyze stories and how long to keep them.
 3. **Tell Rovin what you’re working on.** Try this in chat and review the proposed changes.
 
 > I’m building an offline voice notes app. Add that project to About Me and put on-device speech recognition and Android battery use in my screening interests. Update the screening prompt to favor open-source projects with real device benchmarks and give paper abstracts lower priority.

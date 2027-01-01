@@ -9,7 +9,7 @@ Fresh installs keep automatic collection paused by default. Enable each layer wh
 ## 1. Four-Step Setup
 
 1. **Read originals only ($0)**
-   - Ships with 20 starter public feeds. Open **Settings → Collection & Analysis** and turn on **Automatic collection & screening** (with no screening model set, it only fetches originals). Browse in **News Feed → Library**.
+   - Ships with 20 starter public feeds. Open **Settings → Collection & Analysis** and turn on **Automatic collection and screening** (with no screening model set, it only fetches originals). Browse in **News Feed → All**.
 2. **Enable AI screening & translation**
    - In **Settings → Models / API**, enter your screening model's Base URL, model name, and API key (Qwen Flash or DeepSeek Flash recommended).
    - Add a short **screening interest summary** (`screening-profile.md`, kept separate from private notes).

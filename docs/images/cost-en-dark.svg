@@ -1,28 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 242" width="920" height="242" role="img" aria-label="Rovin Cost">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 242" width="920" height="242" role="img" aria-label="Estimated model costs in USD for 30 days and host resource usage">
   
   <rect x="0.5" y="0.5" width="293" height="148" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
   <text x="20" y="30" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#8B949E">RSS Reading Only</text>
-  <text x="20" y="72" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#F0F6FC">$0<tspan font-size="13" font-weight="500" fill="#8B949E"> / mo</tspan></text>
+  <text x="20" y="72" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#F0F6FC">$0<tspan font-size="13" font-weight="500" fill="#8B949E"> / month</tspan></text>
   <line x1="20" y1="90" x2="274" y2="90" stroke="#8B949E" stroke-opacity="0.25" stroke-width="1"/>
   <text x="20" y="112" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#F0F6FC">No AI models required</text>
   <text x="20" y="132" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">Ships with 20 starter public feeds</text>
   <rect x="313.5" y="0.5" width="293" height="148" rx="10" fill="#161B22" stroke="#30363D" stroke-width="1"/>
-  <text x="333" y="30" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#8B949E">AI Daily Screening</text>
-  <text x="333" y="72" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#F0F6FC">~$1<tspan font-size="13" font-weight="500" fill="#8B949E"> / mo</tspan></text>
+  <text x="333" y="30" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#8B949E">Daily Screening</text>
+  <text x="333" y="72" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#F0F6FC">~$1<tspan font-size="13" font-weight="500" fill="#8B949E"> / month</tspan></text>
   <line x1="333" y1="90" x2="587" y2="90" stroke="#8B949E" stroke-opacity="0.25" stroke-width="1"/>
   <text x="333" y="112" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#F0F6FC">Qwen Flash · 2,000 groups/day</text>
-  <text x="333" y="132" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">Noise filtering, grading & translation</text>
+  <text x="333" y="132" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">Filter and rank stories by relevance</text>
   <rect x="626.5" y="0.5" width="293" height="148" rx="10" fill="#F0F6FC" stroke="#F0F6FC" stroke-width="1"/>
   <text x="646" y="30" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#484F58">Screening + Research</text>
-  <text x="646" y="72" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#0D1117">~$1.5–2<tspan font-size="13" font-weight="500" fill="#484F58"> / mo</tspan></text>
+  <text x="646" y="72" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#0D1117">~$1.50–$2.00<tspan font-size="13" font-weight="500" fill="#484F58"> / month</tspan></text>
   <line x1="646" y1="90" x2="900" y2="90" stroke="#484F58" stroke-opacity="0.25" stroke-width="1"/>
-  <text x="646" y="112" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#0D1117">+ 4 DeepSeek Flash rounds/day</text>
-  <text x="646" y="132" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#484F58">Cross-checks, daily brief & opportunities</text>
+  <text x="646" y="112" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#0D1117">+ 4 DeepSeek Flash runs/day</text>
+  <text x="646" y="132" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#484F58">Includes screening and research</text>
   <rect x="0.5" y="164.5" width="919" height="77" rx="10" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
   
   <text x="20" y="188" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600" fill="#6E7681">Local Storage</text>
   <text x="20" y="209" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">~437 MiB / 90 days</text>
-  <text x="20" y="227" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">2,000 titles & summaries/day</text><line x1="304" y1="180" x2="304" y2="226" stroke="#21262D" stroke-width="1"/>
+  <text x="20" y="227" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">2,000 titles &amp; summaries/day</text><line x1="304" y1="180" x2="304" y2="226" stroke="#21262D" stroke-width="1"/>
   <text x="320" y="188" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600" fill="#6E7681">Feed Bandwidth</text>
   <text x="320" y="209" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">~18 MB / day</text>
   <text x="320" y="227" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">20 feeds polled hourly</text><line x1="604" y1="180" x2="604" y2="226" stroke="#21262D" stroke-width="1"/>
