@@ -7,7 +7,9 @@ import subprocess
 import threading
 from pathlib import Path
 
+from core.language import content_language
 from core.settings import HOME
+from core.tools.radar.messages import service_error, localize_response
 from core.tools.radar.mobile import create_mobile_http_server
 
 
@@ -68,7 +70,7 @@ class Direct:
                     self.http = http
                     threading.Thread(target=http.serve_forever, daemon=True).start()
                 except Exception:
-                    return {"error":"无法开启直连，请检查 Tailscale 登录、设备归属和端口。"}
+                    return localize_response(service_error("direct_failed"), content_language(HOME))
             return {"address": "%s:%d" % self.http.server_address if self.http else "",
                     "enabled": self.pref.exists()}
 

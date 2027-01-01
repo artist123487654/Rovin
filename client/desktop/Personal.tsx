@@ -34,11 +34,11 @@ export function Profile({
   const [preview, show] = useState(false);
   const [source, toggleSource] = useState(false);
   const [prefix, remember] = useState("");
-  const heading = /^# +关于我[ \t]*(?:\r?\n(?:[ \t]*\r?\n)*|$)/;
+  const heading = /^# +(?:关于我|About Me)[ \t]*(?:\r?\n(?:[ \t]*\r?\n)*|$)/i;
   const body = text.replace(heading, "");
-  const starter = "这里记录我确认过的背景、偏好和正在关心的事情。";
+  const starters = ["这里记录我确认过的背景、偏好和正在关心的事情。", "My confirmed background, preferences and current interests."];
   const dirty = base !== undefined && base !== text;
-  const empty = !body.trim() || (!dirty && body.trim() === starter);
+  const empty = !body.trim() || (!dirty && starters.includes(body.trim()));
   function read() {
     fail("");
     control("profile")

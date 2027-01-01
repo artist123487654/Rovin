@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("radar", {
+  installed: process.argv.includes("--rovin-installed"),
   pair: (action) => ipcRenderer.invoke("pair", action),
   hosts: (action, data) => ipcRenderer.invoke("hosts", action, data),
   request: (route, data) => ipcRenderer.invoke("request", route, data),

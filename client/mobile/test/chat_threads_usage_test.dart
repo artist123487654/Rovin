@@ -272,7 +272,7 @@ void main() {
       final updates = _silentUpdates();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -358,7 +358,7 @@ void main() {
       final updates = _silentUpdates();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 

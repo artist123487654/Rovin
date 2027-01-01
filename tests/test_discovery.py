@@ -1,5 +1,6 @@
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -26,7 +27,10 @@ class DiscoveryTests(unittest.TestCase):
     def test_direct_cli_read_only(self):
         self.get.return_value = HttpResult(200, RSS)
         output = io.StringIO()
-        with patch.object(sources.Path, "read_text", return_value="[]"), patch.object(
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        home = sources.Path(temp)
+        (home / "sources.json").write_text("[]", encoding="utf-8")
+        with patch.object(sources, "HOME", home), patch.object(
             sources, "atomic"
         ) as write, redirect_stdout(output):
             self.assertEqual(sources.source_cli(["discover", PAGE]), 0)

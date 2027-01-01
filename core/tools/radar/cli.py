@@ -31,6 +31,8 @@ from .triage import (
     save_triage_config_overrides,
 )
 
+from core.language import content_language
+from .cli_messages import CLI_MESSAGES
 from core.settings import HOME, atomic
 SERVER_DIR = HOME
 PROJECT_DIR = HOME
@@ -40,6 +42,10 @@ DEFAULT_RADAR_PATH = HOME / "RADAR.json"
 DEFAULT_ME_PATH = HOME / "screening-profile.md"
 DEFAULT_TRIAGE_PROMPT_PATH = HOME / "TRIAGE_PROMPT.md"
 DEFAULT_TRIAGE_CONFIG_PATH = HOME / "TRIAGE_CONFIG.json"
+
+def cli_text(key, *args):
+    return CLI_MESSAGES[key][content_language(HOME)].format(*args)
+
 
 def _resolve_since(args: argparse.Namespace) -> str | None:
     since_raw = getattr(args, "since", None)
@@ -73,10 +79,10 @@ def _print_json(data: Any) -> None:
 
 def _format_time_label(published_at: str, fallback_fetched_at: str) -> str:
     if published_at:
-        return f"发布: {published_at[:16].replace('T', ' ')}Z"
+        return cli_text('published', published_at[:16].replace('T', ' '))
     if fallback_fetched_at:
-        return f"抓取: {fallback_fetched_at[:16].replace('T', ' ')}Z (发布时间未知)"
-    return "时间未知"
+        return cli_text('fetched', fallback_fetched_at[:16].replace('T', ' '))
+    return cli_text('unknown_time')
 
 
 def _to_brief_group(g: dict[str, Any]) -> dict[str, Any]:
@@ -102,14 +108,14 @@ def _format_brief_line(g: dict[str, Any]) -> str:
     t_str = (
         f"{pub[:16].replace('T', ' ')}Z"
         if pub
-        else f"抓{(g.get('first_seen_at') or g.get('fetched_at') or '')[:16].replace('T', ' ')}Z"
+        else cli_text('collected', (g.get('first_seen_at') or g.get('fetched_at') or '')[:16].replace('T', ' '))
     )
     if g.get("sources") and isinstance(g["sources"][0], dict):
         src_names = list(dict.fromkeys(s["source_name"] for s in g["sources"]))
     else:
         src_names = list(g.get("sources") or [])
     src_cnt = g.get("source_count", len(src_names))
-    src_label = f"{src_names[0]}+{src_cnt - 1}源" if src_cnt > 1 and src_names else (src_names[0] if src_names else "-")
+    src_label = cli_text('extra_sources', src_names[0], src_cnt - 1) if src_cnt > 1 and src_names else (src_names[0] if src_names else "-")
     return f"#{gid} {t_str} [{src_label}] {g['title']}"
 
 
@@ -124,7 +130,7 @@ def _format_group_line(g: dict[str, Any], extra_tag: str = "") -> str:
     src_names = ", ".join(
         dict.fromkeys(s["source_name"] for s in g.get("sources", []))
     )
-    badge = f"[{src_cnt}源/{itm_cnt}条]" if itm_cnt > 1 else f"[{src_names}]"
+    badge = cli_text('source_counts', src_cnt, itm_cnt) if itm_cnt > 1 else f"[{src_names}]"
     tag = f" {extra_tag}" if extra_tag else ""
     lines = [
         f"#{gid} [{cat}] {g['title']} {badge}{tag}",
@@ -134,10 +140,10 @@ def _format_group_line(g: dict[str, Any], extra_tag: str = "") -> str:
         snip = g["summary"].replace("\n", " ")
         if len(snip) > 160:
             snip = snip[:160] + "..."
-        lines.append(f"    摘要: {snip}")
+        lines.append(cli_text('excerpt', snip))
     if itm_cnt > 1:
         for s in g.get("sources", [])[:5]:
-            upd = " (更新)" if s.get("is_update") else ""
+            upd = cli_text('updated') if s.get("is_update") else ""
             lines.append(f"    - {s['source_name']}{upd}: {s['url']}")
     return "\n".join(lines)
 
@@ -173,16 +179,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    prompt = sub.add_parser("triage-prompt", parents=[common], help="查看或调整下一轮初筛的筛选指引")
+    prompt = sub.add_parser("triage-prompt", parents=[common], help=cli_text('help_prompt'))
     update = prompt.add_mutually_exclusive_group()
-    update.add_argument("--set", dest="text", help="新指引全文")
-    update.add_argument("--file", help="UTF-8 文本路径，- 表示标准输入")
-    update.add_argument("--restore", action="store_true", help="恢复上次修改前的指引")
-    update.add_argument("--reset", action="store_true", help="恢复产品默认指引")
-    interests = sub.add_parser("interests", parents=[common], help="查看或更新可发给初筛模型的兴趣摘要，不读取 ME.md")
+    update.add_argument("--set", dest="text", help=cli_text('help_text'))
+    update.add_argument("--file", help=cli_text('help_file'))
+    update.add_argument("--restore", action="store_true", help=cli_text('help_restore'))
+    update.add_argument("--reset", action="store_true", help=cli_text('help_reset'))
+    interests = sub.add_parser("interests", parents=[common], help=cli_text('help_profile'))
     action = interests.add_mutually_exclusive_group()
-    action.add_argument("--set", metavar="TEXT", help="保存不含隐私的偏好，最多 1200 字")
-    action.add_argument("--clear", action="store_true", help="清空兴趣摘要")
+    action.add_argument("--set", metavar="TEXT", help=cli_text('help_set'))
+    action.add_argument("--clear", action="store_true", help=cli_text('help_clear'))
 
     # fetch
     p_fetch = sub.add_parser("fetch", parents=[common], help="Fetch due RSS/Atom sources")
@@ -265,7 +271,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prune.add_argument("--vacuum", action="store_true", help="Run WAL checkpoint and VACUUM after deleting rows")
 
     # triage
-    p_triage = sub.add_parser("triage", parents=[common], help="Run stateless 模型 triage and activation checks")
+    p_triage = sub.add_parser("triage", parents=[common], help=cli_text('help_screen'))
     p_triage.add_argument("--config", default=str(DEFAULT_TRIAGE_CONFIG_PATH), help="Path to workspace/TRIAGE_CONFIG.json")
     p_triage.add_argument("--prompt", default=str(DEFAULT_TRIAGE_PROMPT_PATH), help="Path to YOURRADAR_HOME/TRIAGE_PROMPT.md")
     p_triage.add_argument("--radar", default=str(DEFAULT_RADAR_PATH), help="Path to workspace/RADAR.json")
@@ -463,22 +469,23 @@ def run_cli(argv: list[str] | None = None) -> int:
 
     try:
         if cmd == "triage-prompt":
-            from .triage import DEFAULT_TRIAGE_PROMPT
+            from .triage import load_triage_prompt
+            default_prompt = load_triage_prompt(None, language=content_language(HOME))
             path = Path(DEFAULT_TRIAGE_PROMPT_PATH)
             backup = path.with_suffix(".previous.md")
-            current = path.read_text("utf-8-sig") if path.exists() else DEFAULT_TRIAGE_PROMPT
+            current = path.read_text("utf-8-sig") if path.exists() else default_prompt
             value = args.text
             if args.restore:
                 if not backup.exists():
-                    parser.error("还没有可以恢复的初筛指引")
+                    parser.error(cli_text('no_previous'))
                 value = backup.read_text("utf-8-sig")
             elif args.reset:
-                value = DEFAULT_TRIAGE_PROMPT
+                value = default_prompt
             elif args.file:
                 value = sys.stdin.read() if args.file == "-" else Path(args.file).read_text("utf-8-sig")
             if value is not None and value.strip() != current.strip():
                 if not value.strip():
-                    parser.error("指引为空，可用 --reset 恢复默认指引")
+                    parser.error(cli_text('empty_prompt'))
                 atomic(backup, current)
                 atomic(path, value)
                 current = value
@@ -492,13 +499,13 @@ def run_cli(argv: list[str] | None = None) -> int:
             if args.set is not None or args.clear:
                 value = "" if args.clear else args.set.strip()
                 if not args.clear and not 1 <= len(value) <= 1200:
-                    parser.error("兴趣摘要需 1 至 1200 字，用 --clear 清空")
+                    parser.error(cli_text('profile_length'))
                 atomic(path, value)
             value = path.read_text("utf-8").strip()[:1200] if path.exists() else ""
             if as_json:
                 _print_json({"interests": value})
             else:
-                print(value or "未设置初筛兴趣摘要")
+                print(value or cli_text('empty_profile'))
             return 0
 
         # Strictly read-only mobile endpoints: never open DB read-write
@@ -548,19 +555,16 @@ def run_cli(argv: list[str] | None = None) -> int:
                     _print_json(res)
                 else:
                     print(
-                        f"Fetch完成: attempted={res['attempted']} ok={res['ok']} "
-                        f"304={res['not_modified']} failed={res['failed']} "
-                        f"not_due={res['skipped_not_due']} disabled={res['skipped_disabled']}"
+                        cli_text('fetch', res['attempted'], res['ok'], res['not_modified'], res['failed'], res['skipped_not_due'], res['skipped_disabled'])
                     )
                     print(
-                        f"入库统计: +{res['inserted']} 新条目, {res['updated']} 更新, "
-                        f"{res['new_groups']} 新主题组, {res['duplicates']} 重复跳过, {res['filtered']} 首次采集规则过滤"
+                        cli_text('import_stats', res['inserted'], res['updated'], res['new_groups'], res['duplicates'], res['filtered'])
                     )
                     attempted = {r["source_id"] for r in res["results"]}
                     for sid, retry_at in res["rate_limited_until"].items():
                         if sid in attempted:
                             continue
-                        print(f"  [429] {sid} 限流中，{retry_at} 起重试")
+                        print(cli_text('retry', sid, retry_at))
                     for r in res["results"]:
                         if r["outcome"] == "error":
                             print(f"  [ERR] {r['source_id']}: {r['error']}")
@@ -581,7 +585,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if as_json:
                     _print_json(data)
                 else:
-                    print(f"最新情报 ({len(data['groups'])}/{data['total']} 组):")
+                    print(cli_text('latest', len(data['groups']), data['total']))
                     for g in data["groups"]:
                         print(_format_brief_line(g) if args.brief else _format_group_line(g))
                 return 0
@@ -609,14 +613,13 @@ def run_cli(argv: list[str] | None = None) -> int:
                     _print_json(data)
                 else:
                     print(
-                        f"未读情报 [cursor={data['cursor_name']} seq={data['cursor_seq']} "
-                        f"max={data['max_seq']} order={data['order']}] ({len(data['groups'])}/{data['total']} 组):"
+                        cli_text('unread', data['cursor_name'], data['cursor_seq'], data['max_seq'], data['order'], len(data['groups']), data['total'])
                     )
                     for g in data["groups"]:
                         print(_format_brief_line(g) if args.brief else _format_group_line(g))
                     if data.get("marked_count"):
                         print(
-                            f"已标记 {data['marked_count']} 组已读，安全游标 seq={data['advanced_to']}"
+                            cli_text('marked', data['marked_count'], data['advanced_to'])
                         )
                 return 0
 
@@ -636,7 +639,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if as_json:
                     _print_json(data)
                 else:
-                    print(f"检索 '{q}' ({len(data['groups'])}/{data['total']} 组):")
+                    print(cli_text('search', q, len(data['groups']), data['total']))
                     for g in data["groups"]:
                         print(
                             _format_brief_line(g)
@@ -676,21 +679,21 @@ def run_cli(argv: list[str] | None = None) -> int:
                     if as_json:
                         _print_json({"action": "reset_cursor", "cursor": cur})
                     else:
-                        print(f"已重置游标 {cur['name']} -> seq=0")
+                        print(cli_text('reset_cursor', cur['name']))
                     return 0
                 if args.mark_all:
                     cur = db.advance_cursor(args.cursor)
                     if as_json:
                         _print_json({"action": "mark_all", "cursor": cur})
                     else:
-                        print(f"已推进游标 {cur['name']} -> seq={cur['cursor_seq']}")
+                        print(cli_text('advance_cursor', cur['name'], cur['cursor_seq']))
                     return 0
                 if args.set_cursor is not None:
                     cur = db.advance_cursor(args.cursor, to_seq=args.set_cursor)
                     if as_json:
                         _print_json({"action": "set_cursor", "cursor": cur})
                     else:
-                        print(f"已设置游标 {cur['name']} -> seq={cur['cursor_seq']}")
+                        print(cli_text('set_cursor', cur['name'], cur['cursor_seq']))
                     return 0
 
                 if args.id is None:
@@ -732,21 +735,20 @@ def run_cli(argv: list[str] | None = None) -> int:
                     )
                     print(f"#{story['group_id']} [{story['category'] or '-'}] {story['title']}")
                     print(
-                        f"{time_label} | 更新: {story['last_updated_at']} | "
-                        f"来源数: {story['source_count']} | 条目数: {story['item_count']}"
+                        cli_text('group_info', time_label, story['last_updated_at'], story['source_count'], story['item_count'])
                     )
                     for idx, s in enumerate(story["sources"], 1):
-                        upd = " [更新]" if s.get("is_update") else ""
+                        upd = cli_text('updated_tag') if s.get("is_update") else ""
                         st_lbl = _format_time_label(s["published_at"], s["fetched_at"])
                         print(f"\n--- [{idx}] {s['source_name']}{upd} ({st_lbl}) ---")
-                        print(f"标题: {s['title']}")
-                        print(f"链接: {s['url']}")
+                        print(cli_text('title', s['title']))
+                        print(cli_text('link', s['url']))
                         if s.get("summary"):
-                            print(f"摘要: {s['summary']}")
+                            print(cli_text('summary', s['summary']))
                         if s.get("content"):
-                            print(f"\n正文:\n{s['content']}")
+                            print(cli_text('body', s['content']))
                         if s.get("revisions"):
-                            print(f"\n历史版本 ({len(s['revisions'])}):")
+                            print(cli_text('revisions', len(s['revisions'])))
                             for rev in s["revisions"][:3]:
                                 print(f"  - [{rev['captured_at']}] {rev['title']} | {rev['url']}")
                 return 0
@@ -766,7 +768,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     _print_json(res)
                 else:
                     t = res["target"]
-                    print(f"与 #{t['group_id']} 《{t['title']}》 相关的主题 ({len(res['related'])}):")
+                    print(cli_text('related', t['group_id'], t['title'], len(res['related'])))
                     for g in res["related"]:
                         print(
                             _format_group_line(
@@ -789,7 +791,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if as_json:
                     _print_json(data)
                 else:
-                    print(f"热点主题 ({len(data['groups'])}/{data['total']} 组):")
+                    print(cli_text('trending', len(data['groups']), data['total']))
                     for g in data["groups"]:
                         print(
                             _format_group_line(
@@ -815,12 +817,12 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if as_json:
                     _print_json({"total": len(rows), "sources": rows})
                 else:
-                    print(f"信息源状态 ({len(rows)}):")
+                    print(cli_text('sources', len(rows)))
                     for s in rows:
                         en = "ON " if s["enabled"] else "OFF"
                         due = "DUE" if s["due_now"] else "OK "
                         if s.get("retry_at") and s["enabled"] and not s["due_now"]:
-                            due = f"429 等待至 {s['retry_at']}"
+                            due = cli_text('retry_after', s['retry_at'])
                         err = f" err={s['consecutive_errors']}({s['last_error'][:40]})" if s["consecutive_errors"] else ""
                         print(
                             f"  [{en}|{due}] {s['id']} ({s['category'] or '-'}) "
@@ -838,26 +840,24 @@ def run_cli(argv: list[str] | None = None) -> int:
                 else:
                     c = data["cursor"]
                     s = data["sources"]
-                    print(f"Rovin 情报库统计 ({data['db_path']}, {data['db_size_bytes']} bytes)")
+                    print(cli_text('library', data['db_path'], data['db_size_bytes']))
                     print(
-                        f"  条目: {data['total_items']} | 主题组: {data['total_groups']} "
-                        f"(多源组: {data['multi_source_groups']})"
+                        cli_text('counts', data['total_items'], data['total_groups'], data['multi_source_groups'])
                     )
                     print(
-                        f"  近24h: {data['items_last_24h']} | 近7d: {data['items_last_7d']} "
-                        "(仅统计明确发布时间且≤当前)"
+                        cli_text('activity', data['items_last_24h'], data['items_last_7d'])
                     )
                     print(
-                        f"  未读({c['name']}): {c['unread_groups']} 组 (cursor_seq={c['cursor_seq']}/{c['max_seq']})"
+                        cli_text('unread_count', c['name'], c['unread_groups'], c['cursor_seq'], c['max_seq'])
                     )
                     print(
-                        f"  来源: {s['enabled']}/{s['total']} 启用, {s['healthy_enabled']} 正常, {s['failing']} 异常"
+                        cli_text('health', s['enabled'], s['total'], s['healthy_enabled'], s['failing'])
                     )
                     if data["categories"]:
                         cats = ", ".join(
                             f"{x['category']}:{x['groups']}" for x in data["categories"]
                         )
-                        print(f"  分类: {cats}")
+                        print(cli_text('categories', cats))
                 return 0
 
             if cmd == "prune":
@@ -871,14 +871,11 @@ def run_cli(argv: list[str] | None = None) -> int:
                 else:
                     mode = "[DRY-RUN] " if res["dry_run"] else ""
                     print(
-                        f"{mode}清理完成 (保留 {res['keep_days']} 天, cutoff={res['cutoff']}): "
-                        f"items=-{res['deleted_items']}, groups=-{res['deleted_groups']}, "
-                        f"revisions=-{res['deleted_revisions']}, read_marks=-{res['deleted_read_marks']}, "
-                        f"updated_groups={res['updated_groups']}"
+                        cli_text('cleanup', mode, res['keep_days'], res['cutoff'], res['deleted_items'], res['deleted_groups'], res['deleted_revisions'], res['deleted_read_marks'], res['updated_groups'])
                     )
                     if res["vacuumed"]:
                         print(
-                            f"  已执行 VACUUM: {res['size_before_bytes']} -> {res['size_after_bytes']} bytes"
+                            cli_text('vacuum', res['size_before_bytes'], res['size_after_bytes'])
                         )
                 return 0
 
@@ -891,7 +888,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if args.lookback_hours is not None:
                     cfg.lookback_hours = max(0.0, float(args.lookback_hours))
                 if not cfg.api_key and args.skip_if_unconfigured:
-                    msg = f"未配置 初筛模型或凭据，跳过本轮初筛。"
+                    msg = cli_text('no_model')
                     if as_json:
                         _print_json({"skipped": True, "reason": msg})
                     else:
@@ -920,21 +917,18 @@ def run_cli(argv: list[str] | None = None) -> int:
                         else "0.0%"
                     )
                     print(
-                        f"{mode}初筛完成 ({res['model']}): 扫描={res['scanned_groups']} "
-                        f"保留={res['kept_groups']} ({rate}) 丢弃={res['dropped_groups']} "
-                        f"紧急={res['urgent_groups']} 失败批次={res['batches_failed']}"
+                        cli_text('screened', mode, res['model'], res['scanned_groups'], res['kept_groups'], rate, res['dropped_groups'], res['urgent_groups'], res['batches_failed'])
                     )
                     print(
-                        f"  用量: total={res['total_tokens']} (in={res['prompt_tokens']}, "
-                        f"cached={res['cached_tokens']}, out={res['completion_tokens']})"
+                        cli_text('tokens', res['total_tokens'], res['prompt_tokens'], res['cached_tokens'], res['completion_tokens'])
                     )
                     if res["summary"]:
-                        print(f"  简报: {res['summary']}")
+                        print(cli_text('brief', res['summary']))
                     w = res.get("wake") or {}
                     if w.get("triggered"):
-                        print(f"  已触发激活 ({w.get('trigger_type')}): 待看 {w.get('pending_count')} 条")
+                        print(cli_text('wake', w.get('trigger_type'), w.get('pending_count')))
                     elif w.get("would_trigger"):
-                        print(f"  [DRY-RUN] 将触发激活 ({w.get('trigger_type')}): 待看 {w.get('pending_count')} 条")
+                        print(cli_text('dry_wake', w.get('trigger_type'), w.get('pending_count')))
                 return 0
 
             if cmd == "triage-config":
@@ -975,29 +969,27 @@ def run_cli(argv: list[str] | None = None) -> int:
                     _print_json(out)
                 else:
                     eff = out["effective"]
-                    state = "运行中" if eff["enabled"] else "已暂停"
-                    wstate = "开启" if eff["wake_enabled"] else "关闭"
-                    print(f"采集与初筛间隔（分钟）={cfg.fetch_interval_minutes} | 深入分析={cfg.analysis_interval_hours or '按候选触发'} | 保留天数={cfg.keep_days or '不清理'}")
-                    print(f"初筛工具配置 ({out['config_path']}) [{state} | 自动唤醒:{wstate}]:")
+                    state = cli_text('running') if eff["enabled"] else cli_text('paused')
+                    wstate = cli_text('on') if eff["wake_enabled"] else cli_text('off')
+                    print(cli_text('intervals', cfg.fetch_interval_minutes, cfg.analysis_interval_hours or cli_text('event_based'), cfg.keep_days or cli_text('forever')))
+                    print(cli_text('screening_settings', out['config_path'], state, wstate))
                     print(
-                        f"  模型={eff['model']} | "
-                        f"每批={eff['batch_size']} | 自动处理北京时间当天入库事件组"
+                        cli_text('batch', eff['model'], eff['batch_size'])
                     )
                     print(
-                        f"  激活阈值: 新增候选>={eff['wake_threshold']}条 或 满{eff['max_interval_hours']}h | "
-                        f"常规冷却={eff['cooldown_minutes']}m | 紧急去重={eff['urgent_dedup_hours']}h"
+                        cli_text('threshold', eff['wake_threshold'], eff['max_interval_hours'], eff['cooldown_minutes'], eff['urgent_dedup_hours'])
                     )
                 return 0
 
             if cmd == "triage-list":
                 if args.consume_ids or args.consume_all:
                     if args.dropped or args.bucket or args.priority or args.hours is not None or args.offset:
-                        parser.error("按 ID 或全部标记时不能附加过滤条件")
+                        parser.error(cli_text('invalid_filters'))
                     n = db.consume_triaged_candidates(args.consume_ids)
                     if as_json:
                         _print_json({"consumed": n})
                     else:
-                        print(f"已标记 {n} 条候选为已处理")
+                        print(cli_text('consumed', n))
                     return 0
                 data = db.list_triaged_candidates(
                     pending_only=not args.all and not args.dropped,
@@ -1008,30 +1000,38 @@ def run_cli(argv: list[str] | None = None) -> int:
                     limit=args.limit,
                     offset=args.offset,
                 )
+                language = content_language(HOME)
+                def headline(it):
+                    if it.get("title_source") and it["title_source"] != it["title"]:
+                        return it["title"]
+                    if it.get("title_language") == language and it.get("translated_title"):
+                        return it["translated_title"]
+                    return (it.get("title_zh") if language == "zh" else "") or it["title"]
+
                 if args.brief:
                     data["items"] = [{"group_id": it["group_id"], "priority": it["priority"],
-                                      "title": it.get("title_zh") or it["title"]} for it in data["items"]]
+                                      "title": headline(it)} for it in data["items"]]
                 if args.consume and data["items"] and not args.dropped:
                     gids = [int(x["group_id"]) for x in data["items"]]
                     data["consumed"] = db.consume_triaged_candidates(gids)
                 if as_json:
                     _print_json(data)
                 else:
-                    label = "已丢弃样本" if args.dropped else ("候选池(全部)" if args.all else "待看精选候选")
-                    print(f"{label} ({len(data['items'])}/{data['total']} 条):")
+                    label = cli_text('dropped') if args.dropped else (cli_text('all_candidates') if args.all else cli_text('pending'))
+                    print(cli_text('list_count', label, len(data['items']), data['total']))
                     for it in data["items"]:
                         if args.brief:
                             print(f"#{it['group_id']} {it['priority']} {it['title']}")
                             continue
                         urg = "[URGENT] " if it["urgent"] else ""
                         bkt = f"[{it['bucket']}/{it['priority']}]" if it["bucket"] else f"[{it['decision']}]"
-                        topic = f" (雷达:{it['matched_topic']})" if it["matched_topic"] else ""
-                        display_title = it.get("title_zh") or it["title"]
+                        topic = cli_text('radar', it['matched_topic']) if it["matched_topic"] else ""
+                        display_title = headline(it)
                         print(f"  #{it['group_id']} {urg}{bkt}{topic} [{it['source_name']}] {display_title}")
-                        if it.get("title_zh") and it["title_zh"] != it["title"]:
-                            print(f"      原题: {it['title']}")
+                        if display_title != it["title"]:
+                            print(cli_text('original', it['title']))
                         if it["reason"]:
-                            print(f"      理由: {it['reason']}")
+                            print(cli_text('reason', it['reason']))
                 return 0
 
             if cmd == "triage-stats":
@@ -1040,21 +1040,18 @@ def run_cli(argv: list[str] | None = None) -> int:
                     _print_json(data)
                 else:
                     t = data["tokens"]
-                    print(f"Rovin 初筛统计 (近 {data['window_days']} 天) | 全库待初筛 {data['untriaged_groups']} 组")
+                    print(cli_text('stats', data['window_days'], data['untriaged_groups']))
                     print(
-                        f"  运行={data['runs']} 次 (成功批={data['batches_ok']}, 失败批={data['batches_failed']}) | "
-                        f"触发唤醒={data['wakes_triggered']} 次"
+                        cli_text('runs', data['runs'], data['batches_ok'], data['batches_failed'], data['wakes_triggered'])
                     )
                     print(
-                        f"  扫描={data['scanned_groups']} | 保留={data['kept_groups']} "
-                        f"({data['keep_rate'] * 100:.1f}%) | 丢弃={data['dropped_groups']} | 紧急={data['urgent_groups']}"
+                        cli_text('overview', data['scanned_groups'], data['kept_groups'], data['keep_rate'] * 100, data['dropped_groups'], data['urgent_groups'])
                     )
                     print(
                         f"  Token: total={t['total']} (prompt={t['prompt']}, cached={t['cached']}, completion={t['completion']})"
                     )
                     print(
-                        f"  当前待看候选={data['pending_candidates']} (紧急={data['pending_urgent']}) | "
-                        f"上次唤醒={data['last_wake_at'] or '无'}"
+                        cli_text('queue', data['pending_candidates'], data['pending_urgent'], data['last_wake_at'] or cli_text('none'))
                     )
                 return 0
 
@@ -1066,9 +1063,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 else:
                     mode = "[DRY-RUN] " if res["dry_run"] else ""
                     print(
-                        f"{mode}发布完成: brief={'更新(' + res['brief_date'] + ')' if res['brief_updated'] else '未变'} | "
-                        f"reviews={res['reviews_upserted']} (selected={res['selected_count']}, rejected={res['rejected_count']}) | "
-                        f"opportunities=+{res['opportunities_upserted']}/-{res['opportunities_deleted']}"
+                        cli_text('publish', mode, cli_text('updated_date', res['brief_date']) if res['brief_updated'] else cli_text('unchanged'), res['reviews_upserted'], res['selected_count'], res['rejected_count'], res['opportunities_upserted'], res['opportunities_deleted'])
                     )
                 return 0
 
@@ -1089,16 +1084,16 @@ def run_cli(argv: list[str] | None = None) -> int:
                     if as_json:
                         _print_json(out)
                     else:
-                        print(f"已更新 {out['date']} 简报 ({len(out['content'])} 字)")
+                        print(cli_text('brief_saved', out['date'], len(out['content'])))
                     return 0
                 out = get_daily_brief(db, date_str=args.date)
                 if as_json:
                     _print_json(out)
                 else:
                     if out["content"]:
-                        print(f"[{out['date']} 简报 | 更新: {out['updated_at']}]\n{out['content']}")
+                        print(cli_text('brief_info', out['date'], out['updated_at'], out['content']))
                     else:
-                        print(f"[{out['date']}] 暂无简报")
+                        print(cli_text('brief_empty', out['date']))
                 return 0
 
             if cmd == "review":
@@ -1120,7 +1115,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     if as_json:
                         _print_json(res)
                     else:
-                        print(f"已标记 #{gid} -> {decision}")
+                        print(cli_text('marked_story', gid, decision))
                     return 0
                 if args.pending:
                     data = list_unreviewed_kept(
@@ -1129,16 +1124,16 @@ def run_cli(argv: list[str] | None = None) -> int:
                     if as_json:
                         _print_json(data)
                     else:
-                        print(f"初筛保留未审阅 ({len(data['items'])}/{data['total']} 条):")
+                        print(cli_text('unreviewed', len(data['items']), data['total']))
                         for it in data["items"]:
                             urg = "[URGENT] " if it["urgent"] else ""
-                            cons = " [已consume]" if it["consumed_at"] else ""
+                            cons = cli_text('consumed_tag') if it["consumed_at"] else ""
                             print(
                                 f"  #{it['group_id']} {urg}[{it['bucket']}/{it['priority']}]{cons} "
                                 f"[{it['source_name']}] {it['title']}"
                             )
                             if it["reason"]:
-                                print(f"      初筛理由: {it['reason']}")
+                                print(cli_text('screen_reason', it['reason']))
                     return 0
                 data = list_story_reviews(
                     db, decision=args.decision, limit=args.limit, offset=args.offset
@@ -1146,14 +1141,14 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if as_json:
                     _print_json(data)
                 else:
-                    print(f"已审阅条目 ({len(data['items'])}/{data['total']} 条):")
+                    print(cli_text('reviewed', len(data['items']), data['total']))
                     for it in data["items"]:
                         print(
                             f"  #{it['group_id']} [{it['decision']}] [{it['category'] or '-'}] "
                             f"{it['title']} ({it['updated_at']})"
                         )
                         if it["why"]:
-                            print(f"      入选理由: {it['why']}")
+                            print(cli_text('selection_reason', it['why']))
                 return 0
 
             if cmd == "opportunity":
@@ -1178,8 +1173,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                         _print_json(res)
                     else:
                         print(
-                            f"机会更新完成: upserted={res['opportunities_upserted']} "
-                            f"deleted={res['opportunities_deleted']}"
+                            cli_text('opportunity_saved', res['opportunities_upserted'], res['opportunities_deleted'])
                         )
                     return 0
                 data = list_opportunities(
@@ -1188,17 +1182,17 @@ def run_cli(argv: list[str] | None = None) -> int:
                 if as_json:
                     _print_json(data)
                 else:
-                    print(f"持续追踪机会 ({len(data['items'])}/{data['total']} 条):")
+                    print(cli_text('tracked', len(data['items']), data['total']))
                     for it in data["items"]:
                         sids = ",".join(str(x) for x in it["story_ids"])
                         print(
                             f"  [{it['id']}] ({it['kind']}/{it['status']}) {it['title']} "
                             f"[groups: {sids or '-'}]"
                         )
-                        print(f"      判断: {it['thesis']}")
-                        print(f"      反证: {it['counter']}")
+                        print(cli_text('thesis', it['thesis']))
+                        print(cli_text('counter', it['counter']))
                         if it["verify"]:
-                            print(f"      验证: {it['verify']}")
+                            print(cli_text('verify', it['verify']))
                 return 0
 
     except (FileNotFoundError, ValueError) as exc:

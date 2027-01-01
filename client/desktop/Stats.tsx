@@ -3,7 +3,9 @@ import { Choice, Calendar } from "./Choice";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { api, message, control } from "./shared";
-import { useI18n } from "./i18n";
+import { t as translate, useI18n } from "./i18n";
+import { localReply, type SystemNote } from "./systemNotes";
+import { NATIVE_DEFAULT_MODEL } from "./modelConfig";
 
 type Counts = {
   fetched: number;
@@ -176,6 +178,7 @@ type BackgroundTurn = {
   prompt: string;
   reply: string;
   activity: {
+    systemNotes?: SystemNote[];
     started?: number;
     elapsed?: number;
     model?: string;
@@ -236,13 +239,14 @@ function BackgroundTasks({ rev }: { rev: number }) {
       {!error && rows?.length === 0 && <p>{t("stats.noJobs")}</p>}
       {open && rows?.map(({id, source, status, reply, prompt, activity: a}) => {
         const running = status === "running";
+        const model = a.model === NATIVE_DEFAULT_MODEL ? t("settings.models.nativeDefault") : a.model;
         const tools = Object.values(a.tools || {});
         return <div className="job-row" key={id}>
           <details>
             <summary>
               <b>{t(source === "radar" ? "chat.wake.radar" : source === "event" ? "chat.wake.event" : "chat.wake.schedule")}</b>
               <time>{a.started ? formatDateTime(new Date(a.started).toISOString()) : "—"}</time>
-              <span className="job-model" title={a.model}>{a.model || "—"}</span>
+              <span className="job-model" title={model}>{model || "—"}</span>
               <span className={status === "failed" ? "error" : ""}>
                 {running && a.retry ? [a.retry.http && "HTTP " + a.retry.http, t("stats.retrying", {count:a.retry.count})].filter(Boolean).join(" · ") : states[status]}
               </span>
@@ -251,7 +255,7 @@ function BackgroundTasks({ rev }: { rev: number }) {
             </summary>
             <p>{prompt}</p>
             {tools.length > 0 && <WorkLog items={tools} turnStatus={status} />}
-            {reply && <p className="job-reply">{reply}</p>}
+            {reply && <p className="job-reply">{localReply(reply, a.systemNotes, (key, language) => translate(key, undefined, language))}</p>}
           </details>
           {(running || status === "queued") && <button disabled={stopping === id} onClick={() => cancel(id)}>
             {t(stopping === id ? "chat.stop.stopping" : "chat.stop.label")}
@@ -369,6 +373,7 @@ export function Stats({
       <article>
         <div className="actions day">
           <h2>{t("stats.title")}</h2>
+          <small>UTC+8</small>
           <span className="grow" />
           <button
             title={t("stats.prevDay")}

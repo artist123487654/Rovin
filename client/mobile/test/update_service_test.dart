@@ -1,3 +1,4 @@
+import 'package:yourradar/l10n/app_localizations.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -540,7 +541,7 @@ void main() {
     final mobileCtrl = _TestMobileController();
 
     await tester.pumpWidget(
-      YourRadarApp(
+      YourRadarApp(initialLanguage: AppLanguage.zh,
         mobileController: mobileCtrl,
         updateController: updateCtrl,
       ),
@@ -597,7 +598,7 @@ void main() {
     final mobileCtrl = _TestMobileController();
 
     await tester.pumpWidget(
-      YourRadarApp(
+      YourRadarApp(initialLanguage: AppLanguage.zh,
         mobileController: mobileCtrl,
         updateController: updateCtrl,
       ),
@@ -653,6 +654,9 @@ void main() {
     final launched = <Uri>[];
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder:
               (ctx) => Scaffold(
@@ -674,6 +678,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('前往下载'));

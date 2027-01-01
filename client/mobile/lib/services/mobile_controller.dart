@@ -20,6 +20,10 @@ class MobileController extends ChangeNotifier {
   }
 
   final MobileApiClient _api;
+  String get acceptLanguage => _api.acceptLanguage;
+  set interfaceLanguage(String code) {
+    _api.acceptLanguage = code == 'zh' ? 'zh-CN' : 'en-US';
+  }
   http.Client get transport => _api.transport;
 
   @override
@@ -580,6 +584,8 @@ class MobileController extends ChangeNotifier {
   }
 
   void _applyNews(MobileNewsPage page) {
+    // The host or another client may have updated its content language.
+    _newsDetailCache.clear();
     _newsItems = page.items;
     _nextNewsOffset = page.offset + page.items.length;
     if (page.sources.isNotEmpty || _newsSources.isEmpty) {
@@ -739,12 +745,13 @@ class MobileController extends ChangeNotifier {
     return detail;
   }
 
-  Future<MobileNewsDetail> translateNews(int groupId) async {
+  Future<MobileNewsDetail> translateNews(int groupId, {String? target}) async {
     if (!isConfigured) {
       throw const MobileApiException('尚未配置情报服务');
     }
     final epoch = _connectionEpoch;
     final detail = await _api.translateNews(
+      target: target,
       baseUrl: _config.baseUrl,
       token: _token,
       groupId: groupId,
@@ -803,7 +810,8 @@ class MobileController extends ChangeNotifier {
     Map<String, dynamic> data = const {},
   ]) async {
     if (!isConfigured) throw '请先连接主机';
-    final base = config.baseUrl
+    final baseUrl = config.baseUrl;
+    final base = baseUrl
         .replaceFirst(RegExp(r'/+$'), '')
         .replaceFirst(RegExp(r'/v1/(mobile|news)$'), '');
     try {
@@ -815,6 +823,11 @@ class MobileController extends ChangeNotifier {
       if (result['error'] != null) throw result['error'].toString();
       if (response.statusCode != 200) throw '请求失败';
       if (action == 'save') _catalogs.clear();
+      if (action == 'language' && baseUrl == config.baseUrl) {
+        _newsDetailCache.clear();
+        _newsSync = null;
+        if (_newsLoaded) await refreshNews();
+      }
       return result;
     } on MobileApiException catch (e) {
       throw e.message;

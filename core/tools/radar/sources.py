@@ -9,7 +9,13 @@ from .db import load_sources_config
 from .fetcher import DEFAULT_JSON_ACCEPT, http_get, parse_source
 from .json_parser import validate_json_mapping
 from .text_utils import format_iso_utc, normalize_url, utc_now
+from core.language import content_language
+from .cli_messages import CLI_MESSAGES
 from core.settings import HOME, atomic
+
+
+def cli_text(key, *args):
+    return CLI_MESSAGES[key][content_language(HOME)].format(*args)
 
 
 def source_cli(argv):
@@ -19,10 +25,10 @@ def source_cli(argv):
     parser.add_argument("--name")
     parser.add_argument("--category")
     parser.add_argument("--json-map", type=Path, metavar="FILE",
-                        help="公开 JSON 接口的字段映射文件，支持 items/title/url/id/summary/date")
+                        help=cli_text('map_help'))
     args=parser.parse_args(argv)
     if args.json_map and args.action not in ("test", "add"):
-        parser.error("--json-map 仅可配合 test 或 add")
+        parser.error(cli_text('map_usage'))
     path=HOME/"sources.json"
     backup=HOME/"sources.previous.json"
     if args.action=="restore":
@@ -30,7 +36,7 @@ def source_cli(argv):
         atomic(path,backup.read_text("utf-8"))
         return
     if not args.target:
-        parser.error("需要 URL 或 ID")
+        parser.error(cli_text('source_required'))
     before=path.read_text("utf-8")
     sources=json.loads(before)
     if args.action=="discover":
@@ -56,7 +62,7 @@ def source_cli(argv):
         except ValueError as exc:
             parser.error(str(exc))
         if not entries:
-            parser.error("未找到有效条目")
+            parser.error(cli_text('no_items'))
         print(f"{len(entries)} entries",entries[0].title[:100])
         if args.action=="test":
             return
@@ -64,8 +70,8 @@ def source_cli(argv):
         candidates = {normalize_url(u) for u in (url, final_url) if u}
         existing = next((s for s in sources if normalize_url(s["url"]) in candidates), None)
         if existing:
-            hint = "（已禁用，可用 enable 启用）" if not existing.get("enabled", True) else ""
-            parser.error(f"已有该来源：{existing['id']}{hint}")
+            hint = cli_text('disabled') if not existing.get("enabled", True) else ""
+            parser.error(cli_text('duplicate', existing['id'], hint))
         row["url"] = final_url
         if not args.name:
             row["name"] = final_url
@@ -75,7 +81,7 @@ def source_cli(argv):
     else:
         row=next((s for s in sources if s["id"]==args.target),None)
         if not row:
-            parser.error("未知来源")
+            parser.error(cli_text('unknown_source'))
         if args.action!="update":
             row["enabled"]=args.action=="enable"
     if args.name:
@@ -87,7 +93,7 @@ def source_cli(argv):
     try:
         load_sources_config(f.name)
         if before!=path.read_text("utf-8"):
-            parser.error("配置已发生变化，请重试")
+            parser.error(cli_text('conflict'))
         atomic(backup,before)
         os.replace(f.name,path)
     finally:

@@ -54,7 +54,7 @@ class StoryDetailScreen extends StatelessWidget {
         final metaParts = <String>[
           if (liveStory.category.isNotEmpty) liveStory.category,
           if (liveStory.updatedAt.isNotEmpty)
-            loc.beijingDateTime(liveStory.updatedAt),
+            loc.articleDateTime(liveStory.updatedAt),
         ];
 
         final summaryParagraphs = paragraphs(liveStory.summary);

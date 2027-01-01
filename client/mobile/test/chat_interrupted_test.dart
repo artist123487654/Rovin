@@ -1,3 +1,4 @@
+import 'package:yourradar/l10n/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -105,7 +106,7 @@ void main() {
       ..approval = {'id': 'old', 'title': '执行命令', 'detail': 'change settings'};
     final updates = _silentUpdateController();
     await tester.pumpWidget(
-      YourRadarApp(mobileController: controller, updateController: updates),
+      YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('对话').last);
@@ -161,7 +162,7 @@ void main() {
         };
       final updates = _silentUpdateController();
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('对话').last);
@@ -218,7 +219,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -281,7 +282,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -370,7 +371,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -412,7 +413,7 @@ void main() {
       final updates = _silentUpdateController();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 

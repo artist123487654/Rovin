@@ -46,6 +46,20 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     _load();
   }
 
+  String _target = '';
+
+  void _showArticle(MobileNewsDetail detail, {String? selected}) {
+    _detail = detail;
+    // Legacy hosts can only translate to Chinese. An English reader
+    // should opt in before seeing a cached Chinese body.
+    _target = selected ?? (detail.contentLanguage.isEmpty ? 'zh' : detail.contentLanguage);
+    final showCached = selected != null || detail.contentLanguage.isNotEmpty ||
+        l10n(context).locale.languageCode == 'zh';
+    _readMode = showCached && detail.translationFor(_target).isNotEmpty
+        ? _BodyReadMode.bilingual
+        : _BodyReadMode.original;
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -56,10 +70,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       final detail = await widget.controller.fetchNewsDetail(widget.item.id);
       if (!mounted) return;
       setState(() {
-        _detail = detail;
-        _readMode = detail.contentZh.isNotEmpty
-            ? _BodyReadMode.bilingual
-            : _BodyReadMode.original;
+        _showArticle(detail);
         _loading = false;
       });
     } catch (e) {
@@ -82,11 +93,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       final updated = await widget.controller.fetchNewsBody(d.id);
       if (!mounted) return;
       setState(() {
-        _detail = updated;
+        _showArticle(updated, selected: updated.contentLanguage.isEmpty ? null : _target);
         _fetchingBody = false;
-        if (updated.contentZh.isNotEmpty) {
-          _readMode = _BodyReadMode.bilingual;
-        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -105,11 +113,12 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       _actionError = null;
     });
     try {
-      final updated = await widget.controller.translateNews(d.id);
+      final updated = await widget.controller.translateNews(d.id,
+        target: d.contentLanguage.isEmpty ? null : _target);
+      if (updated.translationFor(_target).isEmpty) throw '翻译未返回有效内容';
       if (!mounted) return;
       setState(() {
-        _detail = updated;
-        _readMode = _BodyReadMode.bilingual;
+        _showArticle(updated, selected: _target);
         _translating = false;
       });
     } catch (e) {
@@ -155,12 +164,15 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final p = AppPalette.of(context);
     final loc = l10n(context);
     final d = _detail;
+    final NewsTitles article = d ?? widget.item;
+    final headline = article.headline(loc.locale.languageCode);
+    final translated = d?.translationFor(_target) ?? '';
     final primaryUrl = d?.url ?? '';
 
     return ReadingDesk(
       controller: widget.controller,
       reference:
-          '${loc.text('新闻')} #${widget.item.id} · ${widget.item.displayTitle}',
+          '${loc.text('新闻')} #${widget.item.id} · $headline',
       builder: (ask) => Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
@@ -181,27 +193,27 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             if (d != null)
               CopyArticleButton(
                 [
-                  d.displayTitle,
-                  if (d.hasTranslation) d.title,
+                  if (_readMode == _BodyReadMode.original) d.title else headline,
+                  if (_readMode == _BodyReadMode.bilingual && d.title != headline) d.title,
                   if (d.summary.trim() != d.content.trim() &&
                       (d.content.isNotEmpty ||
-                          d.contentZh.isEmpty ||
+                          translated.isEmpty ||
                           _readMode != _BodyReadMode.translatedOnly))
                     d.summary,
                   if (_readMode != _BodyReadMode.translatedOnly ||
-                      d.contentZh.isEmpty)
+                      translated.isEmpty)
                     d.content,
-                  if (_readMode != _BodyReadMode.original) d.contentZh,
+                  if (_readMode != _BodyReadMode.original) translated,
                   d.sourceName,
                   d.url,
                 ].where((s) => s.trim().isNotEmpty).join('\n\n'),
               ),
             ReadingButton(
               preview: d == null
-                  ? widget.item.displayTitle
+                  ? headline
                   : _readMode != _BodyReadMode.original &&
-                        d.contentZh.isNotEmpty
-                  ? d.contentZh
+                        translated.isNotEmpty
+                  ? translated
                   : d.content.isNotEmpty
                   ? d.content
                   : d.summary,
@@ -272,19 +284,21 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
   Widget _buildContent(BuildContext context, AppPalette p, MobileNewsDetail d) {
     final loc = l10n(context);
+    final headline = d.headline(loc.locale.languageCode);
+    final translated = d.translationFor(_target);
     final metaParts = <String>[
       if (d.sourceName.isNotEmpty) d.sourceName,
       if (d.category.isNotEmpty && d.category != d.sourceName) d.category,
-      if (d.publishedAt.isNotEmpty) loc.beijingDateTime(d.publishedAt),
+      if (d.publishedAt.isNotEmpty) loc.articleDateTime(d.publishedAt),
       if (d.selected) loc.text('精选'),
     ];
     final bodyParas = paragraphs(d.content);
     final summaryParas = paragraphs(d.summary);
     final sourceParas = bodyParas.isNotEmpty ? bodyParas : summaryParas;
-    final zhParas = paragraphs(d.contentZh);
+    final translatedParas = paragraphs(translated);
     final hasBody = bodyParas.isNotEmpty;
     final hasAnyText = sourceParas.isNotEmpty;
-    final hasTranslation = zhParas.isNotEmpty;
+    final hasTranslation = translatedParas.isNotEmpty;
     final actionStyle = TextButton.styleFrom(
       foregroundColor: p.secondary,
       padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -300,8 +314,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     return ListView(
       padding: reading.padding(context),
       children: [
-        Text(d.displayTitle, style: reading.headline(p.ink)),
-        if (d.hasTranslation) ...[
+        Text(headline, style: reading.headline(p.ink)),
+        if (headline != d.title) ...[
           const SizedBox(height: 6),
           SelectableText(d.title, style: reading.subtitle(p.muted)),
         ],
@@ -377,7 +391,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             children: [
               if (!hasBody && MobileApiClient.isSafeExternalUrl(d.url))
                 TextButton.icon(
-                  onPressed: _fetchingBody ? null : _fetchBodyOnDemand,
+                  onPressed: _fetchingBody || _translating ? null : _fetchBodyOnDemand,
                   style: actionStyle,
                   icon: _fetchingBody
                       ? SizedBox(
@@ -395,7 +409,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                 Tooltip(
                   message: loc.text('使用初筛/翻译模型翻译正文'),
                   child: TextButton.icon(
-                    onPressed: _translating ? null : _translateOnDemand,
+                    onPressed: _translating || _fetchingBody ? null : _translateOnDemand,
                     style: actionStyle,
                     icon: _translating
                         ? SizedBox(
@@ -407,7 +421,34 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                             ),
                           )
                         : const Icon(Icons.translate_rounded, size: 16),
-                    label: Text(loc.text(_translating ? '翻译中...' : '翻译')),
+                    label: Text(loc.text(_translating ? '翻译中...' :
+                        _target == 'en' ? '翻译成英文' : '翻译成中文')),
+                  ),
+                ),
+              if (hasAnyText && d.contentLanguage.isNotEmpty)
+                PopupMenuButton<String>(
+                  tooltip: loc.text('本篇译文语言'),
+                  enabled: !_translating && !_fetchingBody,
+                  initialValue: _target,
+                  onSelected: (value) {
+                    setState(() {
+                      _showArticle(d, selected: value);
+                      _actionError = null;
+                    });
+                  },
+                  itemBuilder: (_) => [
+                    for (final language in AppLocalizations.languages)
+                      PopupMenuItem(value: language.language.key, child: Text(language.nativeName)),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_target.toUpperCase(), style: TextStyle(color: p.secondary)),
+                        Icon(Icons.arrow_drop_down_rounded, size: 18, color: p.secondary),
+                      ],
+                    ),
                   ),
                 ),
               if (hasTranslation)
@@ -418,7 +459,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   label: Text(
                     loc.text(switch (_readMode) {
                       _BodyReadMode.bilingual => '双语对照',
-                      _BodyReadMode.translatedOnly => '中文译文',
+                      _BodyReadMode.translatedOnly => _target == 'en' ? '英文译文' : '中文译文',
                       _BodyReadMode.original => '原文',
                     }),
                   ),
@@ -461,7 +502,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                     loc.text(switch (_readMode) {
                       _BodyReadMode.original => '原文',
                       _BodyReadMode.bilingual => '双语对照',
-                      _BodyReadMode.translatedOnly => '中文译文',
+                      _BodyReadMode.translatedOnly => _target == 'en' ? '英文译文' : '中文译文',
                     }),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -483,7 +524,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
               child: _buildParagraphBlock(
                 p,
                 orig: summaryParas[i],
-                zh: !hasBody && i < zhParas.length ? zhParas[i] : '',
+                translated: !hasBody && i < translatedParas.length ? translatedParas[i] : '',
                 hasTranslation: !hasBody && hasTranslation,
               ),
             ),
@@ -513,7 +554,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                     loc.text(switch (_readMode) {
                       _BodyReadMode.original => '原文',
                       _BodyReadMode.bilingual => '双语对照',
-                      _BodyReadMode.translatedOnly => '中文译文',
+                      _BodyReadMode.translatedOnly => _target == 'en' ? '英文译文' : '中文译文',
                     }),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -535,7 +576,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
               child: _buildParagraphBlock(
                 p,
                 orig: bodyParas[i],
-                zh: i < zhParas.length ? zhParas[i] : '',
+                translated: i < translatedParas.length ? translatedParas[i] : '',
                 hasTranslation: hasTranslation,
               ),
             ),
@@ -620,7 +661,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   Widget _buildParagraphBlock(
     AppPalette p, {
     required String orig,
-    required String zh,
+    required String translated,
     required bool hasTranslation,
   }) {
     if (!hasTranslation || _readMode == _BodyReadMode.original) {
@@ -628,7 +669,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     }
     if (_readMode == _BodyReadMode.translatedOnly) {
       return SelectableText(
-        zh.isNotEmpty ? zh : orig,
+        translated.isNotEmpty ? translated : orig,
         style: reading.style(p.ink),
       );
     }
@@ -637,14 +678,14 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SelectableText(orig, style: reading.style(p.secondary, offset: -1.5)),
-        if (zh.isNotEmpty) ...[
+        if (translated.isNotEmpty) ...[
           const SizedBox(height: 6),
           Container(
             padding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: p.accent, width: 2)),
             ),
-            child: SelectableText(zh, style: reading.style(p.ink)),
+            child: SelectableText(translated, style: reading.style(p.ink)),
           ),
         ],
       ],

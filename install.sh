@@ -16,7 +16,42 @@ EXPLICIT_REF=0
 EXPLICIT_VERSION=0
 ACTION="install"
 
+# Keep the bootstrap standalone when passed to bash on stdin.
+install_locale="${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}"
+choose_text() {
+  case "$install_locale" in
+    zh*|ZH*) printf '%s' "$2" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+say() { choose_text "$1" "$2"; printf '\n'; }
+
 usage() {
+  if [[ "$install_locale" != zh* && "$install_locale" != ZH* ]]; then
+    cat <<'EOF'
+Rovin for Linux
+
+  sudo bash install.sh [install|upgrade|check|backup|restore|rollback] [options]
+  bash install.sh --user --source "$PWD"
+
+Common options (see deploy/install-server.sh --help for all options)
+  --ref REF            GitHub branch, tag or commit (default main)
+  --allow-prerelease   Permit the selected pre-release
+  --version TAG|latest Install from a GitHub release
+  --repo OWNER/REPO    GitHub repository (default artist123487654/Rovin)
+  --sha256 HEX|FILE    Verify the source archive
+  --user               Install under ~/.local/share/rovin and ~/.yourradar
+  --tailscale          Enable optional direct connections for the same account
+  --port PORT          Listen on this port (default 8787)
+  --dry-run            Check arguments and prerequisites without installing
+  -h, --help           Show help
+
+Uses Python 3.11+ with FTS5, Node.js 24+ and ACP-compatible OpenCode 1.x.
+Missing runtimes are downloaded from official sources, checked with SHA-256
+and installed separately. Configure your API key in a client after setup.
+EOF
+    return
+  fi
   cat <<'EOF'
 Rovin Linux 一条命令部署入口
 
@@ -66,39 +101,39 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     --repo)
-      [[ $# -ge 2 ]] || { echo "错误：--repo 需要参数。" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { say "--repo requires an argument." "错误：--repo 需要参数。" >&2; exit 2; }
       REPO="$2"
       FORWARD_ARGS+=("$1" "$2")
       shift 2
       ;;
     --ref)
-      [[ $# -ge 2 ]] || { echo "错误：--ref 需要参数。" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { say "--ref requires an argument." "错误：--ref 需要参数。" >&2; exit 2; }
       REF="$2"
       EXPLICIT_REF=1
       shift 2
       ;;
     --source)
-      [[ $# -ge 2 ]] || { echo "错误：$1 需要参数。" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { say "$1 requires an argument." "错误：$1 需要参数。" >&2; exit 2; }
       EXPLICIT_SOURCE=1
       EXPLICIT_SOURCE_DIR="$2"
       FORWARD_ARGS+=("$1" "$2")
       shift 2
       ;;
     --archive)
-      [[ $# -ge 2 ]] || { echo "错误：$1 需要参数。" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { say "$1 requires an argument." "错误：$1 需要参数。" >&2; exit 2; }
       EXPLICIT_SOURCE=1
       FORWARD_ARGS+=("$1" "$2")
       shift 2
       ;;
     --version)
-      [[ $# -ge 2 ]] || { echo "错误：--version 需要参数。" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { say "--version requires an argument." "错误：--version 需要参数。" >&2; exit 2; }
       EXPLICIT_VERSION=1
       EXPLICIT_SOURCE=1
       FORWARD_ARGS+=("$1" "$2")
       shift 2
       ;;
     --sha256)
-      [[ $# -ge 2 ]] || { echo "错误：--sha256 需要参数。" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { say "--sha256 requires an argument." "错误：--sha256 需要参数。" >&2; exit 2; }
       SHA256_SPEC="$2"
       FORWARD_ARGS+=("$1" "$2")
       shift 2
@@ -140,16 +175,16 @@ fi
 
 # 校验仓库名与 Git 引用格式
 if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-  echo "错误：非法 GitHub 仓库名：$REPO" >&2
+  say "Invalid GitHub repository $REPO" "错误：非法 GitHub 仓库名：$REPO" >&2
   exit 2
 fi
 if ! [[ "$REF" =~ ^[A-Za-z0-9._/+-]+$ ]] || [[ "$REF" == /* || "$REF" == */ || "$REF" == *".."* ]]; then
-  echo "错误：非法 Git 引用：$REF" >&2
+  say "Invalid Git ref $REF" "错误：非法 Git 引用：$REF" >&2
   exit 2
 fi
 
 if ! command -v tar >/dev/null 2>&1; then
-  echo "错误：需要 tar 以解压源码包，请先安装 tar。" >&2
+  say "Install tar to extract the source archive." "错误：需要 tar 以解压源码包，请先安装 tar。" >&2
   exit 1
 fi
 
@@ -170,7 +205,7 @@ download_https() {
     fi
     wget "${wget_args[@]}" -O "$dest" "$url"
   else
-    echo "错误：需要 curl 或 wget 以通过 HTTPS 下载 Rovin 源码。" >&2
+    say "Install curl or wget to fetch Rovin over HTTPS." "错误：需要 curl 或 wget 以通过 HTTPS 下载 Rovin 源码。" >&2
     return 1
   fi
 }
@@ -185,21 +220,21 @@ verify_sha256_optional() {
   elif [[ -f "$spec" ]]; then
     expected="$(awk '/^[0-9a-fA-F]{64}([[:space:]]|$)/ {print tolower($1); exit}' "$spec")"
   else
-    echo "错误：无效的 --sha256 值或文件：$spec" >&2
+    say "Invalid --sha256 value or file $spec" "错误：无效的 --sha256 值或文件：$spec" >&2
     return 1
   fi
-  [[ -n "$expected" ]] || { echo "错误：未在 $spec 中找到有效 SHA-256。" >&2; return 1; }
+  [[ -n "$expected" ]] || { say "No SHA-256 hash found in $spec." "错误：未在 $spec 中找到有效 SHA-256。" >&2; return 1; }
   local actual=""
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$file" | awk '{print tolower($1)}')"
   elif command -v shasum >/dev/null 2>&1; then
     actual="$(shasum -a 256 "$file" | awk '{print tolower($1)}')"
   else
-    echo "错误：缺少 sha256sum/shasum，无法校验 --sha256。" >&2
+    say "Install sha256sum or shasum to verify --sha256." "错误：缺少 sha256sum/shasum，无法校验 --sha256。" >&2
     return 1
   fi
   if [[ "$actual" != "$expected" ]]; then
-    echo "错误：Rovin 源码归档 SHA-256 校验失败（expected=$expected actual=$actual）。" >&2
+    say "Source archive SHA-256 mismatch (expected=$expected actual=$actual)." "错误：Rovin 源码归档 SHA-256 校验失败（expected=$expected actual=$actual）。" >&2
     return 1
   fi
 }
@@ -209,7 +244,7 @@ check_tar_safe() {
   local entry=""
   while IFS= read -r entry; do
     if [[ "$entry" == /* || "$entry" == ".." || "$entry" == ../* || "$entry" == */../* || "$entry" == */.. ]]; then
-      echo "错误：拒绝包含非法路径的源码归档条目：$entry" >&2
+      say "Unsafe source archive entry $entry" "错误：拒绝包含非法路径的源码归档条目：$entry" >&2
       return 1
     fi
   done < <(tar -tzf "$archive")
@@ -223,12 +258,12 @@ ARCHIVE_FILE="$TMP_DIR/rovin-source.tar.gz"
 EXTRACT_DIR="$TMP_DIR/src"
 mkdir -p "$EXTRACT_DIR"
 
-printf '\n[Rovin] 正在从 GitHub 仓库 %s（%s）拉取干净源码...\n' "$REPO" "$REF"
+printf '\n[Rovin] %s\n' "$(choose_text "Fetching $REPO ($REF) from GitHub..." "正在从 GitHub 仓库 $REPO（$REF）拉取干净源码...")"
 API_URL="https://api.github.com/repos/$REPO/tarball/$REF"
 CODELOAD_URL="https://codeload.github.com/$REPO/tar.gz/$REF"
 if ! download_https "$API_URL" "$ARCHIVE_FILE"; then
   if ! download_https "$CODELOAD_URL" "$ARCHIVE_FILE"; then
-    echo "错误：无法从 GitHub 拉取 $REPO@$REF。若仓库为私有，请设置 GITHUB_TOKEN；或使用本地 --source/--archive。" >&2
+    say "Could not fetch $REPO@$REF. Set GITHUB_TOKEN for private repositories or use --source or --archive." "错误：无法从 GitHub 拉取 $REPO@$REF。若仓库为私有，请设置 GITHUB_TOKEN；或使用本地 --source/--archive。" >&2
     exit 1
   fi
 fi
@@ -250,7 +285,7 @@ for cand in "$EXTRACT_DIR" "$EXTRACT_DIR"/*; do
 done
 
 if [[ -z "$SRC_ROOT" ]]; then
-  echo "错误：下载的源码包缺少 yourradar.py 或 deploy/install-server.sh。" >&2
+  say "The archive lacks yourradar.py or deploy/install-server.sh." "错误：下载的源码包缺少 yourradar.py 或 deploy/install-server.sh。" >&2
   exit 1
 fi
 

@@ -17,7 +17,7 @@ export class UnknownHarnessInstanceError extends Error {
   readonly nativeId: string;
 
   constructor(kind: string, nativeId: string) {
-    super(`未找到已选 Harness 实例 (${kind}: ${nativeId})`);
+    super(`Unknown harness instance (${kind}: ${nativeId})`);
     this.name = 'UnknownHarnessInstanceError';
     this.kind = kind;
     this.nativeId = nativeId;
@@ -119,7 +119,7 @@ const AGENT_DEFS: AgentDef[] = [
   {
     kind: 'antigravity',
     label: 'Antigravity',
-    protocol: '反重力 CLI',
+    protocol: 'Antigravity CLI',
     bins: ['agy', 'antigravity'],
     extraDirs: (env, home, platform) => {
       const localAppData = env.LOCALAPPDATA ?? '';

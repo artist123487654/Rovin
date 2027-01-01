@@ -51,7 +51,58 @@ REF=""
 REPO="${YOURRADAR_GITHUB_REPO:-artist123487654/Rovin}"
 SHA256_SPEC=""
 
+# Keep the bootstrap standalone when passed to bash on stdin.
+install_locale="${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}"
+choose_text() {
+  case "$install_locale" in
+    zh*|ZH*) printf '%s' "$2" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+say() { choose_text "$1" "$2"; printf '\n'; }
+
 usage() {
+  if [[ "$install_locale" != zh* && "$install_locale" != ZH* ]]; then
+    cat <<'EOF'
+  bash deploy/install-server.sh [install|upgrade|check|backup|restore|rollback] [options]
+
+Choose one source for install or upgrade (defaults to the local checkout or main).
+  --source DIR         Local source tree
+  --archive FILE       Local source or release archive (.tar.gz or .zip)
+  --ref REF            GitHub branch, tag or commit
+  --allow-prerelease   Permit the selected pre-release
+  --version TAG|latest GitHub release
+  --repo OWNER/REPO    GitHub repository (default artist123487654/Rovin)
+  --sha256 HEX|FILE    Expected archive hash or checksum file
+
+Installation and runtime
+  --user               Install for this user under ~/.local/share/rovin and ~/.yourradar
+  --install-dir DIR    Application directory (system default /opt/yourradar)
+  --data-dir DIR       Separate YOURRADAR_HOME (system default /var/lib/yourradar)
+  --runtime-dir DIR    Private runtimes (system default /opt/yourradar-runtime)
+  --backup-dir DIR     Backups (system default /var/backups/yourradar)
+  --cache-dir DIR      Source and runtime cache
+  --bin-dir DIR        Wrapper directory for yourradar-pair and rovin-host
+  --run-user USER      Non-root service account (default yourradar)
+  --port PORT          Host port (default 8787)
+  --https-port PORT    Tailscale HTTPS pairing port (default 8743)
+  --tailscale          Enable same-account direct access (install Tailscale separately)
+  --no-tailscale       Disable direct access
+  --install-deps       Install ca-certificates, tar, curl and qrencode via the OS
+  --no-auto-runtime    Only use existing runtimes
+  --no-systemd         Skip systemd service configuration
+  --python PATH        Python 3.11+ with FTS5
+  --node PATH          Node.js 24+
+  --opencode PATH      ACP-compatible OpenCode
+  --check-only         Check prerequisites
+  --dry-run            Check arguments and prerequisites without installing
+  --backup FILE        Input .tar.gz for restore
+  --output FILE        Output .tar.gz for backup
+  --force              Restore into a nonempty directory, keeping the old one as .pre-restore-*
+  -h, --help           Show help
+EOF
+    return
+  fi
   cat <<'EOF'
 用法：
   bash deploy/install-server.sh [install|upgrade|check|backup|restore|rollback] [选项]
@@ -139,11 +190,11 @@ while [[ $# -gt 0 ]]; do
     --backup) BACKUP_FILE="$2"; shift 2 ;;
     --output) OUTPUT_FILE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "未知参数：$1" >&2; usage >&2; exit 2 ;;
+    *) say "Unknown option $1" "未知参数：$1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
-log() { printf '\n[Rovin] %s\n' "$*"; }
+log() { printf '\n[Rovin] '; say "$1" "${2:-$1}"; }
 
 # 默认路径设置
 if [[ "$USER_MODE" -eq 1 ]]; then
@@ -191,7 +242,7 @@ detect_linux_platform() {
     x86_64|amd64|x64) LINUX_ARCH="x64" ;;
     aarch64|arm64) LINUX_ARCH="arm64" ;;
     *)
-      echo "错误：暂不支持自动安装此 CPU 架构的隔离运行时：$arch_raw（仅支持 x86_64/arm64）。" >&2
+      say "Automatic runtime setup supports x86_64 and arm64 only. Detected $arch_raw." "错误：暂不支持自动安装此 CPU 架构的隔离运行时：$arch_raw（仅支持 x86_64/arm64）。" >&2
       LINUX_ARCH=""
       ;;
   esac
@@ -246,7 +297,7 @@ download_trusted_archive() {
     https://github.com/*|https://objects.githubusercontent.com/*|https://release-assets.githubusercontent.com/*|https://nodejs.org/*)
       ;;
     *)
-      echo "错误：拒绝访问非受信任运行时下载地址：$url" >&2
+      say "Untrusted runtime download URL $url" "错误：拒绝访问非受信任运行时下载地址：$url" >&2
       return 1
       ;;
   esac
@@ -257,7 +308,7 @@ download_trusted_archive() {
     wget --https-only --secure-protocol=TLSv1_2 -q --tries=2 --timeout=30 \
       --user-agent="Rovin-Deploy/1.0" -O "$dest" "$url"
   else
-    echo "错误：自动准备运行时需要 curl 或 wget。" >&2
+    say "Install curl or wget to download runtimes." "错误：自动准备运行时需要 curl 或 wget。" >&2
     return 1
   fi
 }
@@ -273,11 +324,11 @@ verify_file_sha256() {
   elif [[ -n "${PYTHON_BIN:-}" && -x "${PYTHON_BIN:-}" ]]; then
     actual="$("$PYTHON_BIN" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$file")"
   else
-    echo "错误：缺少 sha256sum/shasum，无法校验运行时归档 SHA-256。" >&2
+    say "Install sha256sum or shasum for runtime verification." "错误：缺少 sha256sum/shasum，无法校验运行时归档 SHA-256。" >&2
     return 1
   fi
   if [[ "$actual" != "$expected" ]]; then
-    echo "错误：归档 SHA-256 校验失败（file=$(basename "$file") expected=$expected actual=$actual）。" >&2
+    say "Archive SHA-256 mismatch (file=$(basename "$file") expected=$expected actual=$actual)." "错误：归档 SHA-256 校验失败（file=$(basename "$file") expected=$expected actual=$actual）。" >&2
     return 1
   fi
 }
@@ -287,7 +338,7 @@ check_tar_safe() {
   local entry=""
   while IFS= read -r entry; do
     if [[ "$entry" == /* || "$entry" == ".." || "$entry" == ../* || "$entry" == */../* || "$entry" == */.. ]]; then
-      echo "错误：拒绝包含非法路径的归档条目：$entry" >&2
+      say "Unsafe archive entry $entry" "错误：拒绝包含非法路径的归档条目：$entry" >&2
       return 1
     fi
   done < <(tar -tzf "$archive")
@@ -400,14 +451,14 @@ install_isolated_python() {
       expected_sha="0525034afb43d2d55d1b56c6b8067c3d9a56f66998d16112f9063ca44e220a4c"
       ;;
     *)
-      echo "错误：暂不支持自动下载此架构的独立 Python（${LINUX_ARCH}-${LINUX_LIBC}），请手动安装 Python 3.11+（含 FTS5）并用 --python 指定。" >&2
+      say "Install Python 3.11+ with FTS5 on ${LINUX_ARCH}-${LINUX_LIBC} and specify --python." "错误：暂不支持自动下载此架构的独立 Python（${LINUX_ARCH}-${LINUX_LIBC}），请手动安装 Python 3.11+（含 FTS5）并用 --python 指定。" >&2
       return 1
       ;;
   esac
 
   local fname="cpython-${PINNED_PYTHON_VERSION}+${PINNED_PYTHON_RELEASE}-${target_triple}-install_only_stripped.tar.gz"
   local url="https://github.com/astral-sh/python-build-standalone/releases/download/${PINNED_PYTHON_RELEASE}/cpython-${PINNED_PYTHON_VERSION}%2B${PINNED_PYTHON_RELEASE}-${target_triple}-install_only_stripped.tar.gz"
-  log "未检测到可用的 Python 3.11+（含 FTS5），正在准备隔离 Python ${PINNED_PYTHON_VERSION}（不覆盖系统 Python）..." >&2
+  log "Preparing isolated Python ${PINNED_PYTHON_VERSION} with SQLite FTS5..." "未检测到可用的 Python 3.11+（含 FTS5），正在准备隔离 Python ${PINNED_PYTHON_VERSION}（不覆盖系统 Python）..." >&2
   local tarball=""
   tarball="$(fetch_verified_runtime_tarball "$url" "$expected_sha" "$fname")"
   check_tar_safe "$tarball"
@@ -419,7 +470,7 @@ install_isolated_python() {
   tar -xzf "$tarball" -C "$stage"
   if [[ ! -x "$stage/python/bin/python3" ]]; then
     rm -rf "$stage"
-    echo "错误：隔离 Python 归档结构异常。" >&2
+    say "Invalid Python archive layout." "错误：隔离 Python 归档结构异常。" >&2
     return 1
   fi
   rm -rf "$RUNTIME_DIR/python"
@@ -454,7 +505,7 @@ find_node() {
 install_isolated_node() {
   detect_linux_platform || return 1
   if [[ "$LINUX_LIBC" != "gnu" ]]; then
-    echo "提示：官方 Node.js 预编译包仅面向 glibc；musl 系统请通过包管理器安装 Node.js 24+ 并用 --node 指定。" >&2
+    say "Node.js binaries require glibc. On musl, install Node.js 24+ via the package manager and specify --node." "提示：官方 Node.js 预编译包仅面向 glibc；musl 系统请通过包管理器安装 Node.js 24+ 并用 --node 指定。" >&2
     return 1
   fi
   local expected_sha=""
@@ -462,14 +513,14 @@ install_isolated_node() {
     x64) expected_sha="dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937" ;;
     arm64) expected_sha="b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8" ;;
     *)
-      echo "错误：暂不支持自动下载此架构的 Node.js 24+（$LINUX_ARCH）。" >&2
+      say "Automatic Node.js 24+ installation is unavailable for $LINUX_ARCH." "错误：暂不支持自动下载此架构的 Node.js 24+（$LINUX_ARCH）。" >&2
       return 1
       ;;
   esac
 
   local fname="node-${PINNED_NODE_VERSION}-linux-${LINUX_ARCH}.tar.gz"
   local url="https://nodejs.org/dist/${PINNED_NODE_VERSION}/${fname}"
-  log "未检测到可用的 Node.js 24+，正在准备隔离 Node.js ${PINNED_NODE_VERSION}（不覆盖系统 Node）..." >&2
+  log "Preparing isolated Node.js ${PINNED_NODE_VERSION}..." "未检测到可用的 Node.js 24+，正在准备隔离 Node.js ${PINNED_NODE_VERSION}（不覆盖系统 Node）..." >&2
   local tarball=""
   tarball="$(fetch_verified_runtime_tarball "$url" "$expected_sha" "$fname")"
   check_tar_safe "$tarball"
@@ -482,7 +533,7 @@ install_isolated_node() {
   local extracted="$stage/node-${PINNED_NODE_VERSION}-linux-${LINUX_ARCH}"
   if [[ ! -x "$extracted/bin/node" ]]; then
     rm -rf "$stage"
-    echo "错误：隔离 Node.js 归档结构异常。" >&2
+    say "Invalid Node.js archive layout." "错误：隔离 Node.js 归档结构异常。" >&2
     return 1
   fi
   rm -rf "$RUNTIME_DIR/node"
@@ -546,13 +597,13 @@ install_isolated_opencode() {
       expected_sha="5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac"
     fi
   else
-    echo "错误：暂不支持自动下载此架构的 OpenCode（$LINUX_ARCH）。" >&2
+    say "Automatic OpenCode installation is unavailable for $LINUX_ARCH." "错误：暂不支持自动下载此架构的 OpenCode（$LINUX_ARCH）。" >&2
     return 1
   fi
 
   local fname="opencode-${variant}.tar.gz"
   local url="https://github.com/anomalyco/opencode/releases/download/${PINNED_OPENCODE_VERSION}/${fname}"
-  log "未检测到兼容 ACP 的 OpenCode 1.x，正在准备隔离 OpenCode ${PINNED_OPENCODE_VERSION}（对应 opencode-ai@1.19.6，不覆盖系统 CLI）..." >&2
+  log "Preparing isolated OpenCode ${PINNED_OPENCODE_VERSION} with ACP support..." "未检测到兼容 ACP 的 OpenCode 1.x，正在准备隔离 OpenCode ${PINNED_OPENCODE_VERSION}（对应 opencode-ai@1.19.6，不覆盖系统 CLI）..." >&2
   local tarball=""
   tarball="$(fetch_verified_runtime_tarball "$url" "$expected_sha" "opencode-${PINNED_OPENCODE_VERSION}-${variant}.tar.gz")"
   check_tar_safe "$tarball"
@@ -569,7 +620,7 @@ install_isolated_opencode() {
   fi
   if [[ -z "$bin_found" || ! -f "$bin_found" ]]; then
     rm -rf "$stage"
-    echo "错误：OpenCode 归档中未找到可执行文件 opencode。" >&2
+    say "Missing opencode executable in archive." "错误：OpenCode 归档中未找到可执行文件 opencode。" >&2
     return 1
   fi
   rm -rf "$RUNTIME_DIR/opencode"
@@ -621,18 +672,18 @@ run_as_service_user() {
     done
     su -s /bin/sh "$RUN_USER" -c "$quoted"
   else
-    echo "错误：缺少 runuser/su，无法切换到非 root 服务账号 $RUN_USER 执行验证。" >&2
+    say "Install runuser or su to verify the environment as $RUN_USER." "错误：缺少 runuser/su，无法切换到非 root 服务账号 $RUN_USER 执行验证。" >&2
     return 1
   fi
 }
 
 if [[ "$USER_MODE" -eq 0 && "$ACTION" != "check" && "$CHECK_ONLY" -eq 0 ]]; then
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-    echo "系统模式需要 root/sudo 权限以创建隔离运行用户 ${RUN_USER} 并配置 systemd；普通用户请加 --user。" >&2
+    say "Use sudo to configure the systemd service as $RUN_USER or use --user for a personal install." "系统模式需要 root/sudo 权限以创建隔离运行用户 ${RUN_USER} 并配置 systemd；普通用户请加 --user。" >&2
     exit 1
   fi
   if [[ "$RUN_USER" == "root" ]]; then
-    echo "安全限制：禁止以 root 作为 Rovin 常驻服务运行用户，请使用 --run-user yourradar。" >&2
+    say "The service must run as a non-root account. Use --run-user yourradar." "安全限制：禁止以 root 作为 Rovin 常驻服务运行用户，请使用 --run-user yourradar。" >&2
     exit 1
   fi
 fi
@@ -652,29 +703,29 @@ check_runtime_directory() (
   return 0
 )
 if ! check_runtime_directory; then
-  echo "错误：--runtime-dir 必须是 Rovin 专用目录，请指定空目录或已安装的运行时目录。" >&2
+  say "Choose an empty --runtime-dir or the existing Rovin runtime directory." "错误：--runtime-dir 必须是 Rovin 专用目录，请指定空目录或已安装的运行时目录。" >&2
   exit 1
 fi
 
 # 仅使用系统受信任包管理器按需安装基础系统包
 if [[ "$INSTALL_DEPS" -eq 1 && "$USER_MODE" -eq 0 ]]; then
   if command -v apt-get >/dev/null 2>&1; then
-    log "通过 apt-get 安装基础系统依赖（不执行外部下载脚本）..."
+    log "Installing prerequisites with apt-get..." "通过 apt-get 安装基础系统依赖（不执行外部下载脚本）..."
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
     apt-get install -y -qq ca-certificates curl tar qrencode >/dev/null
   elif command -v dnf >/dev/null 2>&1; then
-    log "通过 dnf 安装基础系统依赖..."
+    log "Installing prerequisites with dnf..." "通过 dnf 安装基础系统依赖..."
     dnf install -y -q ca-certificates curl tar qrencode >/dev/null
   else
-    log "未检测到受支持的系统包管理器（apt-get/dnf），跳过基础包自动安装。"
+    log "No apt-get or dnf found. Skipping OS packages." "未检测到受支持的系统包管理器（apt-get/dnf），跳过基础包自动安装。"
   fi
 fi
 
 # 系统模式先准备非 root 服务账户，便于后续安全校验隔离运行时权限与服务账号可执行性
 if [[ "$USER_MODE" -eq 0 && "$DRY_RUN" -eq 0 && "$ACTION" != "check" && "$CHECK_ONLY" -eq 0 ]]; then
   if ! id -u "$RUN_USER" >/dev/null 2>&1; then
-    log "创建专用非 root 运行用户：$RUN_USER"
+    log "Creating non-root account $RUN_USER" "创建专用非 root 运行用户：$RUN_USER"
     NOLOGIN_BIN="$(command -v nologin || echo /usr/sbin/nologin)"
     useradd --system --user-group --home-dir "$DATA_DIR" --create-home --shell "$NOLOGIN_BIN" "$RUN_USER"
   fi
@@ -685,7 +736,7 @@ if ! PYTHON_BIN="$(find_python)"; then
   if [[ "$AUTO_RUNTIME" -eq 1 && "$DRY_RUN" -eq 0 && "$ACTION" != "check" && "$CHECK_ONLY" -eq 0 ]]; then
     PYTHON_BIN="$(install_isolated_python)"
   else
-    echo "错误：未找到带 SQLite FTS5 的 Python 3.11+。请去掉 --no-auto-runtime 自动准备隔离 Python，或用 --python 指定。" >&2
+    say "Python 3.11+ with SQLite FTS5 required. Specify --python or remove --no-auto-runtime." "错误：未找到带 SQLite FTS5 的 Python 3.11+。请去掉 --no-auto-runtime 自动准备隔离 Python，或用 --python 指定。" >&2
     exit 1
   fi
 fi
@@ -696,9 +747,9 @@ if [[ ("$ACTION" == "install" || "$ACTION" == "upgrade") && "$CHECK_ONLY" -eq 0 
     if [[ "$AUTO_RUNTIME" -eq 1 && "$DRY_RUN" -eq 0 ]]; then
       NODE_BIN="$(install_isolated_node)"
     elif [[ "$DRY_RUN" -eq 1 ]]; then
-      log "dry-run：本机未检测到可复用的 Node.js 24+，实际安装时将自动准备隔离 Node.js ${PINNED_NODE_VERSION}。"
+      log "Dry run. Setup would prepare Node.js ${PINNED_NODE_VERSION}." "dry-run：本机未检测到可复用的 Node.js 24+，实际安装时将自动准备隔离 Node.js ${PINNED_NODE_VERSION}。"
     else
-      echo "错误：未找到 Node.js 24+（已启用 --no-auto-runtime）。请安装 Node.js 24+ 或去掉 --no-auto-runtime。" >&2
+      say "Install Node.js 24+ or remove --no-auto-runtime." "错误：未找到 Node.js 24+（已启用 --no-auto-runtime）。请安装 Node.js 24+ 或去掉 --no-auto-runtime。" >&2
       exit 1
     fi
   fi
@@ -707,9 +758,9 @@ if [[ ("$ACTION" == "install" || "$ACTION" == "upgrade") && "$CHECK_ONLY" -eq 0 
     if [[ "$AUTO_RUNTIME" -eq 1 && "$DRY_RUN" -eq 0 ]]; then
       OPENCODE_BIN="$(install_isolated_opencode)"
     elif [[ "$DRY_RUN" -eq 1 ]]; then
-      log "dry-run：本机未检测到兼容 ACP 的 OpenCode 1.x，实际安装时将自动准备隔离 OpenCode ${PINNED_OPENCODE_VERSION}。"
+      log "Dry run. Setup would prepare OpenCode ${PINNED_OPENCODE_VERSION}." "dry-run：本机未检测到兼容 ACP 的 OpenCode 1.x，实际安装时将自动准备隔离 OpenCode ${PINNED_OPENCODE_VERSION}。"
     else
-      echo "错误：未找到兼容 ACP 的 OpenCode 1.x（已启用 --no-auto-runtime）。请用 --opencode 指定或去掉 --no-auto-runtime。" >&2
+      say "Specify ACP-compatible OpenCode 1.x using --opencode or remove --no-auto-runtime." "错误：未找到兼容 ACP 的 OpenCode 1.x（已启用 --no-auto-runtime）。请用 --opencode 指定或去掉 --no-auto-runtime。" >&2
       exit 1
     fi
   fi
@@ -741,7 +792,7 @@ fi
 
 if [[ "$ACTION" == "restore" ]]; then
   if [[ -z "$BACKUP_FILE" ]]; then
-    echo "错误：restore 需要指定 --backup FILE。" >&2
+    say "Use --backup FILE to restore." "错误：restore 需要指定 --backup FILE。" >&2
     exit 2
   fi
   if [[ "$NO_SYSTEMD" -eq 0 && "$USER_MODE" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
@@ -794,7 +845,7 @@ SERVICE_WAS_ACTIVE=0
 if [[ "$NO_SYSTEMD" -eq 0 && "$USER_MODE" -eq 0 && "$DRY_RUN" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
   if systemctl is-active --quiet yourradar.service 2>/dev/null; then
     SERVICE_WAS_ACTIVE=1
-    log "升级前暂停 yourradar.service，确保数据库一致性快照..."
+    log "Stopping yourradar.service for a consistent database backup..." "升级前暂停 yourradar.service，确保数据库一致性快照..."
     systemctl stop yourradar.service
   fi
 fi
@@ -839,10 +890,10 @@ if [[ -z "$ENABLE_TAILSCALE" ]]; then
   fi
 fi
 
-log "执行干净部署（$ACTION -> $INSTALL_DIR，数据目录 $DATA_DIR）..."
+log "Deploying $ACTION to $INSTALL_DIR with data in $DATA_DIR..." "执行干净部署（$ACTION -> $INSTALL_DIR，数据目录 $DATA_DIR）..."
 if ! PATH="$SERVICE_PATH" "$PYTHON_BIN" -X utf8 "$DEPLOY_PY_NATIVE" "${DEPLOY_ARGS[@]}"; then
   if [[ "$SERVICE_WAS_ACTIVE" -eq 1 && "$NO_SYSTEMD" -eq 0 && "$USER_MODE" -eq 0 ]] && command -v systemctl >/dev/null 2>&1; then
-    log "部署未完成，自动恢复先前运行中的 yourradar.service..."
+    log "Deployment failed. Restarting the previous yourradar.service..." "部署未完成，自动恢复先前运行中的 yourradar.service..."
     chown -R "root:$RUN_USER" "$INSTALL_DIR" 2>/dev/null || true
     chown -R "$RUN_USER:$RUN_USER" "$DATA_DIR" 2>/dev/null || true
     systemctl start yourradar.service || true
@@ -873,7 +924,7 @@ YOURRADAR_HOME=$(native_path "$DATA_DIR")
 YOURRADAR_TOKEN=$TOKEN
 EOF
   )
-  log "已首次生成访问凭据（升级时保留）：$ENV_FILE"
+  log "Created credentials in $ENV_FILE. Upgrades will keep them." "已首次生成访问凭据（升级时保留）：$ENV_FILE"
 fi
 
 if [[ "$USER_MODE" -eq 0 ]]; then
@@ -892,7 +943,7 @@ else
 fi
 
 # 以服务账号实际验证 PATH、可写 HOME、Python FTS5、Node 24+ 及 OpenCode ACP（绝不以 root 运行第三方 CLI）
-log "验证服务账号运行环境（PATH / 可写 HOME / Python / Node 24+ / OpenCode ACP）..."
+log "Checking the service account environment, including writable HOME, PATH, Python, Node and OpenCode ACP..." "验证服务账号运行环境（PATH / 可写 HOME / Python / Node 24+ / OpenCode ACP）..."
 VERIFY_HOME="$(native_path "$DATA_DIR")"
 VERIFY_INSTALL="$(native_path "$INSTALL_DIR")"
 if ! run_as_service_user env \
@@ -916,10 +967,10 @@ if ! run_as_service_user env \
     DETECT_OUT="$(node "$inst_dir/core/harness/models.ts" detect)"
     printf "%s" "$DETECT_OUT" | grep -q "\"opencode\":true"
   ' _ "$PYTHON_BIN" "$VERIFY_INSTALL"; then
-  echo "错误：服务账号运行环境验证失败（请检查 $RUN_USER 对 $RUNTIME_DIR、$INSTALL_DIR 与 $DATA_DIR 的访问权限及 OpenCode ACP 兼容性）。" >&2
+  say "Check $RUN_USER access to $RUNTIME_DIR, $INSTALL_DIR and $DATA_DIR and verify OpenCode ACP support." "错误：服务账号运行环境验证失败（请检查 $RUN_USER 对 $RUNTIME_DIR、$INSTALL_DIR 与 $DATA_DIR 的访问权限及 OpenCode ACP 兼容性）。" >&2
   exit 1
 fi
-log "服务账号运行环境验证通过（Python=$PYTHON_BIN，Node=$NODE_BIN，OpenCode=$OPENCODE_BIN）。"
+log "Service account checks passed (Python=$PYTHON_BIN, Node=$NODE_BIN, OpenCode=$OPENCODE_BIN)." "服务账号运行环境验证通过（Python=$PYTHON_BIN，Node=$NODE_BIN，OpenCode=$OPENCODE_BIN）。"
 
 # 两个入口读取同一份认证配置，不把密钥写入可公开读取的脚本。
 TS_FLAG=""
@@ -956,15 +1007,15 @@ if [[ "$NO_SYSTEMD" -eq 0 && "$USER_MODE" -eq 0 ]] && command -v systemctl >/dev
   PROTECT_HOME="true"
   case "$DATA_DIR:$INSTALL_DIR:$RUNTIME_DIR" in
     /root|/root/*|*:/root|*:/root/*)
-      echo "错误：系统模式以非 root 用户 $RUN_USER 运行，不能将安装、运行时或数据目录放在 /root 下；请改用 /opt/yourradar 与 /var/lib/yourradar。" >&2
+      say "The $RUN_USER service cannot access /root. Use /opt/yourradar and /var/lib/yourradar." "错误：系统模式以非 root 用户 $RUN_USER 运行，不能将安装、运行时或数据目录放在 /root 下；请改用 /opt/yourradar 与 /var/lib/yourradar。" >&2
       exit 1
       ;;
     /home|/home/*|*:/home|*:/home/*|/run/user|/run/user/*|*:/run/user|*:/run/user/*)
       PROTECT_HOME="no"
-      log "提示：检测到安装、运行时或数据目录位于 /home 或 /run/user，systemd 的 ProtectHome=true 会阻塞访问；已自动设为 ProtectHome=no（建议生产环境使用 /opt/yourradar 与 /var/lib/yourradar 以保持 ProtectHome=true）。"
+      log "A path under /home or /run/user requires ProtectHome=no. Use /opt/yourradar and /var/lib/yourradar to keep ProtectHome=true." "提示：检测到安装、运行时或数据目录位于 /home 或 /run/user，systemd 的 ProtectHome=true 会阻塞访问；已自动设为 ProtectHome=no（建议生产环境使用 /opt/yourradar 与 /var/lib/yourradar 以保持 ProtectHome=true）。"
       ;;
   esac
-  log "写入非 root systemd 服务（User=$RUN_USER，ProtectHome=$PROTECT_HOME）..."
+  log "Writing systemd service (User=$RUN_USER, ProtectHome=$PROTECT_HOME)..." "写入非 root systemd 服务（User=$RUN_USER，ProtectHome=$PROTECT_HOME）..."
   cat >/etc/systemd/system/yourradar.service <<EOF
 [Unit]
 Description=Rovin Personal Intelligence Host
@@ -1024,7 +1075,7 @@ with urllib.request.urlopen(req, timeout=2) as r:
   done
 
   if [[ "$HEALTHY" -ne 1 ]]; then
-    echo "错误：新版本启动后健康检查未通过，自动回滚上一版本..." >&2
+    say "Health check failed. Rolling back to the previous version..." "错误：新版本启动后健康检查未通过，自动回滚上一版本..." >&2
     if [[ "$SERVICE_WAS_ACTIVE" -eq 1 && -d "$INSTALL_DIR.previous" ]]; then
       systemctl stop yourradar.service || true
       "$PYTHON_BIN" -X utf8 "$DEPLOY_PY_NATIVE" rollback \
@@ -1039,12 +1090,12 @@ with urllib.request.urlopen(req, timeout=2) as r:
     fi
     exit 1
   fi
-  log "systemd 服务健康检查通过（GET http://127.0.0.1:$PORT/v1/mobile -> 200）。"
+  log "Service healthy (GET http://127.0.0.1:$PORT/v1/mobile -> 200)." "systemd 服务健康检查通过（GET http://127.0.0.1:$PORT/v1/mobile -> 200）。"
 else
-  log "已完成非 systemd 安装。可使用封装命令启动："
+  log "Installation complete without systemd. Start the host with" "已完成非 systemd 安装。可使用封装命令启动："
   echo "  $BIN_DIR/rovin-host"
 fi
 
-log "后续使用说明："
-echo "  - 无需在安装时填写 API Key，也无需 SSH 手动配置环境变量；用桌面端或手机客户端连接后，直接在设置里保存模型与 API 配置即可。"
-echo "  - Tailscale 为可选第三方工具（脚本未自动安装，也未强制启用）；如需跨设备直连与扫码配对，请按 Tailscale 官方文档安装登录后，以 --tailscale 重跑安装脚本。同账号直连无需配对，扫码配对才需执行 yourradar-pair。"
+log "Next steps" "后续使用说明："
+say "  - Connect from desktop or mobile, then save your model and API settings. No SSH or API key is needed during installation." "  - 无需在安装时填写 API Key，也无需 SSH 手动配置环境变量；用桌面端或手机客户端连接后，直接在设置里保存模型与 API 配置即可。"
+say "  - Optional cross-device access requires Tailscale. Install it, sign in and rerun with --tailscale. Same-account direct access requires no pairing. Run yourradar-pair for QR pairing." "  - Tailscale 为可选第三方工具（脚本未自动安装，也未强制启用）；如需跨设备直连与扫码配对，请按 Tailscale 官方文档安装登录后，以 --tailscale 重跑安装脚本。同账号直连无需配对，扫码配对才需执行 yourradar-pair。"

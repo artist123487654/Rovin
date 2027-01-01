@@ -1,4 +1,14 @@
 export const chatZh = {
+  "chat.notes.approval_timeout": "审批已超时，操作未执行。请重新发送请求并在两分钟内审批。",
+  "chat.notes.approval_denied": "已拒绝本次操作。如需执行，请重新发送请求。",
+  "chat.notes.approval_disabled": "命令审批已关闭。请选择「逐次询问」后重新发送请求。",
+  "chat.notes.blocked": "本次需要额外授权的操作已拒绝。",
+  "chat.notes.cancelled": "已停止",
+  "chat.notes.interrupted": "任务因进程异常中断，未自动重放；请先核实已执行副作用后再决定是否重试。",
+  "chat.notes.no_findings": "本轮没有新发现。",
+  "chat.notes.tool_failure": "工具执行失败，自动唤醒未返回最终答复。",
+  "chat.notes.no_reply": "自动唤醒未返回最终答复。",
+  "chat.notes.harness_incomplete": "Harness 未完成请求，检查 Node 24 和原生 CLI。",
   "chat.title": "对话",
 
   // Attachments & image preview
@@ -150,6 +160,16 @@ export const chatZh = {
 } as const;
 
 export const chatEn: Record<keyof typeof chatZh, string> = {
+  "chat.notes.approval_timeout": "Approval timed out. No action was taken. Resend the request and approve it within two minutes.",
+  "chat.notes.approval_denied": "Action denied. Resend the request to try again.",
+  "chat.notes.approval_disabled": "Command approvals are off. Select Ask every time, then resend the request.",
+  "chat.notes.blocked": "The action requiring additional permission was denied.",
+  "chat.notes.cancelled": "Stopped",
+  "chat.notes.interrupted": "The process stopped unexpectedly. Check which actions completed before retrying. The task was not replayed.",
+  "chat.notes.no_findings": "No new findings this time.",
+  "chat.notes.tool_failure": "A tool failed. The automated task returned no final response.",
+  "chat.notes.no_reply": "The automated task returned no final response.",
+  "chat.notes.harness_incomplete": "The harness could not complete this request. Check Node 24 and the native CLI.",
   "chat.title": "Chat",
 
   // Attachments & image preview

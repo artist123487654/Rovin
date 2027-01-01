@@ -9,6 +9,14 @@ export const settingsZh = {
   "settings.common.loading": "正在读取…",
   "settings.common.reload": "重新读取",
 
+  "settings.content.title": "主机内容语言",
+  "settings.content.hint": "影响连接这台主机的所有设备。用于今后的初筛、翻译和定时研究，不会重译历史内容。",
+  "settings.content.legacy": "此主机仅支持翻译成中文。请升级主机以设置内容语言。",
+  "settings.content.en": "英文",
+  "settings.content.zh": "简体中文",
+  "settings.api.region": "此预设使用中国内地接口。请确认密钥的服务区域，其他区域请填写对应地址。",
+  "update.installed": "下载 Windows x64 安装包。退出桌面端并从开始菜单停止本地主机，然后运行安装包。远程主机请在对应设备上单独升级。",
+  "update.installedPolicy": " 启动时检查客户端更新。安装包请在发布页下载，远程主机需要单独升级。",
   "settings.language.label": "界面语言",
   "settings.language.hint": "仅保存在本机，立即生效且支持离线切换，不影响主机配置。",
 
@@ -191,6 +199,14 @@ export const settingsEn: Record<keyof typeof settingsZh, string> = {
   "settings.common.loading": "Loading…",
   "settings.common.reload": "Reload",
 
+  "settings.content.title": "Host content language",
+  "settings.content.hint": "Applies to new screening results, translations and scheduled research on all devices using this host. Existing content stays unchanged.",
+  "settings.content.legacy": "This host only translates into Chinese. Update the host to choose a content language.",
+  "settings.content.en": "English",
+  "settings.content.zh": "Simplified Chinese",
+  "settings.api.region": "This preset uses a mainland China endpoint. Check the region of your API key and enter the matching URL.",
+  "update.installed": "Download the Windows x64 installer. Close Rovin, stop the local host from the Start menu, then run the installer. Update remote hosts on their own devices.",
+  "update.installedPolicy": " on startup. Download the Windows installer from Releases. Remote hosts are updated separately.",
   "settings.language.label": "Interface Language",
   "settings.language.hint": "Saved locally. Applies immediately, works offline, and leaves host settings unchanged.",
 

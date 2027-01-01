@@ -51,7 +51,8 @@ import {
   title,
   type UpdateState,
 } from "./shared";
-import { getLocale, type Locale, useI18n } from "./i18n";
+import { contentLanguages, headline, readingMode, translation, translationRoute, type ReadingMode } from "./contentLanguage";
+import { t as translate, getLocale, type Locale, useI18n } from "./i18n";
 import "./tabs.css";
 import "./style.css";
 import "./edition.css";
@@ -99,6 +100,8 @@ function summary(s: Entry) {
     id,
     title,
     title_zh,
+    title_en,
+    content_language,
     source_name,
     thesis,
     category,
@@ -115,6 +118,8 @@ function summary(s: Entry) {
     id,
     title,
     title_zh,
+    title_en,
+    content_language,
     source_name,
     thesis,
     category,
@@ -128,16 +133,11 @@ function summary(s: Entry) {
     verify,
   };
 }
-function citation(s: Entry) {
+function citationFor(s: Entry, displayed: string) {
+  const fields = { id: s.id, title: displayed };
   return s.thesis
-    ? "[机会 " + s.id + " · " + s.title + "] " + s.thesis.slice(0, 400)
-    : "[新闻 #" +
-        s.id +
-        " · " +
-        title(s) +
-        "，可用 radar read " +
-        s.id +
-        " 查阅]";
+    ? translate("story.citeOpportunity", { ...fields, thesis: s.thesis.slice(0, 400) })
+    : translate("story.cite", fields);
 }
 const blankHome: Home = {
   brief: "", date: "", stories: [], opportunities: [], stats: {} as Report,
@@ -249,8 +249,16 @@ function App() {
       clearTimeout(timer);
     };
   }, []);
-  const [tabs, setTabs] = remember<Entry[]>("tabs", []);
-  const [marks, setMarks] = remember<Entry[]>("marks", []);
+  const [savedTabs, setTabs] = remember<Entry[]>("tabs", []);
+  const [savedMarks, setMarks] = remember<Entry[]>("marks", []);
+  const onHost = (entry: Entry) => cfg.contentLanguage
+    ? { ...entry, content_language: cfg.contentLanguage } : entry;
+  // Reader choices are per-tab and ephemeral. Never overwrite a stored original.
+  const [readerTitles, setReaderTitles] = useState<Record<string, string>>({});
+  const tabTitle = (s: Entry) => readerTitles[idOf(s)] || title(s);
+  const citation = (s: Entry) => citationFor(s, tabTitle(s));
+  const tabs = savedTabs.map(onHost);
+  const marks = savedMarks.map(onHost);
   const [reading, change] = remember("reading", defaults);
   useEffect(() => {
     if (![552, 748, 960].includes(reading.width))
@@ -1198,7 +1206,7 @@ function App() {
                       className={
                         "ribbon-item " + (id === visibleTab ? "active" : "")
                       }
-                      title={title(tabEntry)}
+                      title={tabTitle(tabEntry)}
                       onClick={(e) => {
                         if (id === visibleTab)
                           e.currentTarget.scrollIntoView({
@@ -1251,13 +1259,13 @@ function App() {
                           switchTab(to);
                         }}
                       >
-                        {title(tabEntry)}
+                        {tabTitle(tabEntry)}
                       </button>
                       <button
                         className="icon-btn"
                         title={t("common.close")}
                         aria-label={t("ribbon.closeArticle", {
-                          title: title(tabEntry),
+                          title: tabTitle(tabEntry),
                         })}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1427,8 +1435,9 @@ function App() {
             <Profile active={about} close={() => displayProfile(false)} />
             {tabs.map((tabEntry) => (
               <Reader
-                key={idOf(tabEntry)}
+                key={idOf(tabEntry) + "." + (cfg.contentLanguage || "")}
                 entry={tabEntry}
+                publishTitle={setReaderTitles}
                 active={!about && tab === idOf(tabEntry)}
                 jump={advance}
                 adjacent={tab === idOf(tabEntry) ? { previous, next } : {}}
@@ -1475,7 +1484,7 @@ function App() {
               profile={openProfile}
               visible={right && !focused}
               readingTitle={
-                current && !about && !full ? title(current) : undefined
+                current && !about && !full ? tabTitle(current) : undefined
               }
               citeCurrent={() => {
                 if (current) ask(current);
@@ -1640,6 +1649,10 @@ function App() {
           onOpenRelease={openRelease}
           initial={cfg}
           close={() => showSettings(false)}
+          languageChanged={(c) => {
+            config(c);
+            refresh();
+          }}
           saved={(c) => {
             config(c);
             showSettings(false);
@@ -1893,6 +1906,7 @@ function Reader({
   jump,
   adjacent,
   entry,
+  publishTitle,
   active,
   back,
   focused,
@@ -1901,6 +1915,7 @@ function Reader({
   jump: (to?: Entry) => void;
   adjacent: { previous?: Entry; next?: Entry };
   entry: Entry;
+  publishTitle: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   active: boolean;
   focused: boolean;
   back: () => void;
@@ -1910,15 +1925,26 @@ function Reader({
   const [s, set] = useState(entry),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
-    [zh, toggle] = useState(true);
+    [choice, chooseMode] = useState<ReadingMode>();
+  const mode = choice ?? readingMode(s, locale);
+  const selectedBody = translation(s, mode);
+  const selectedTitle = headline(s, mode);
+  const tabKey = idOf(entry);
+  useEffect(() => {
+    publishTitle((prev) => ({ ...prev, [tabKey]: selectedTitle }));
+    return () => publishTitle((prev) => {
+      const next = { ...prev };
+      delete next[tabKey];
+      return next;
+    });
+  }, [publishTitle, tabKey, selectedTitle]);
   const loaded = useRef(false);
   const also = (s.sources || []).filter((src) => src.url && src.url !== s.url);
-  const copy = (zh && s.content_zh) || s.content || s.summary || "";
+  const copy = selectedBody || s.content || s.summary || "";
   const [copied, feedback] = useState<"" | "ok" | "fail">("");
   async function copyStory() {
     const fields = [
-      title(s),
-      s.title_zh && s.title !== s.title_zh ? s.title : "",
+      selectedTitle,
       s.source_name,
       s.selected_why || s.why,
       s.thesis || copy,
@@ -1948,7 +1974,7 @@ function Reader({
     )
       scroll.current?.focus({ preventScroll: true });
   }, [active]);
-  async function read(action = "") {
+  async function read(action = "", translated?: ReadingMode) {
     wait(true);
     fail("");
     try {
@@ -1958,7 +1984,8 @@ function Reader({
       );
       set({ ...entry, ...data, summary: data.summary || entry.summary });
       loaded.current = true;
-      if (action === "translate") toggle(true);
+      if (translated) chooseMode(translated);
+      else if (action === "fetch-body" && choice && !translation(data, choice)) chooseMode("original");
     } catch (e) {
       fail(message(e));
     } finally {
@@ -2002,20 +2029,29 @@ function Reader({
           {copyFeedbackText && <small role="status">{copyFeedbackText}</small>}
         </button>
         {!s.thesis && (
-          <button
-            className={zh && s.content_zh ? "active" : ""}
+          <Choice
+            label={t("reader.language")}
+            heading
             disabled={busy}
-            title={
-              s.content_zh
-                ? zh
-                  ? t("reader.viewOriginal")
-                  : t("reader.viewTranslation")
-                : t("reader.translate")
-            }
-            onClick={() => (s.content_zh ? toggle(!zh) : read("translate"))}
-          >
-            <Languages />
-          </button>
+            icon={<Languages />}
+            note={t("reader.translationNote")}
+            options={[
+              { id: "original", name: t("reader.original") },
+              ...contentLanguages.filter((language) => s.content_language || language === "zh").map((language) => ({
+                id: language,
+                name: translation(s, language)
+                  ? t(language === "zh" ? "settings.content.zh" : "settings.content.en")
+                  : t(language === "zh" ? "reader.translate.zh" : "reader.translate.en"),
+              })),
+            ]}
+            value={selectedBody ? mode : "original"}
+            change={(language) => {
+              if (language === "original") return chooseMode("original");
+              if (language !== "en" && language !== "zh") return;
+              if (translation(s, language)) chooseMode(language);
+              else void read(translationRoute(s, language), language);
+            }}
+          />
         )}
         {tools}
         {(adjacent.next || adjacent.previous) && (
@@ -2045,8 +2081,8 @@ function Reader({
       >
         <div className="read-progress" aria-hidden="true" />
         <article className="reading">
-          <h1>{title(s)}</h1>
-          {s.title_zh && s.title !== s.title_zh && (
+          <h1>{selectedTitle}</h1>
+          {selectedTitle !== s.title && (
             <p className="original">{s.title}</p>
           )}
           {(s.selected_why || s.why) && (

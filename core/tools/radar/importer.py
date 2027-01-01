@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from core.language import content_language
 from core.settings import HOME
 
 from .db import IntelligenceDB
@@ -233,18 +234,19 @@ def import_entries_from_bytes(
 
 
 def build_parser() -> argparse.ArgumentParser:
+    en = content_language(HOME) == "en"
     parser = argparse.ArgumentParser(
         prog="radar import",
-        description="从本地 JSON 数组导入条目到情报库（与 RSS 源隔离，不执行脚本，不被 fetch 自动拉取）",
+        description=("Import a local JSON array independently of scheduled feeds. No scripts are run." if en else "从本地 JSON 数组导入条目到情报库（与 RSS 源隔离，不执行脚本，不被 fetch 自动拉取）"),
     )
-    parser.add_argument("--name", required=True, help="导入来源显示名称")
-    parser.add_argument("--source", required=True, help="隔离的来源 ID（不得与现有 RSS/JSON 订阅源冲突）")
-    parser.add_argument("--file", "-f", required=True, help="本地 JSON 数组文件路径，或 '-' 从标准输入读取")
-    parser.add_argument("--category", "-c", default="import", help="条目分类（默认: import）")
-    parser.add_argument("--dry-run", action="store_true", help="仅校验并预览，不写入数据库")
-    parser.add_argument("--db", default=None, help="SQLite 数据库路径（默认: YOURRADAR_DB 或 YOURRADAR_HOME/radar.db）")
-    parser.add_argument("--sources", default=None, help="sources.json 路径（仅用于冲突隔离校验）")
-    parser.add_argument("--json", action="store_true", help="输出 JSON 格式结果")
+    parser.add_argument("--name", required=True, help=("Display name for the imported source" if en else "导入来源显示名称"))
+    parser.add_argument("--source", required=True, help=("Unique source ID, distinct from configured feeds" if en else "隔离的来源 ID（不得与现有 RSS/JSON 订阅源冲突）"))
+    parser.add_argument("--file", "-f", required=True, help=("JSON file or - for standard input" if en else "本地 JSON 数组文件路径，或 '-' 从标准输入读取"))
+    parser.add_argument("--category", "-c", default="import", help=("Item category (default: import)" if en else "条目分类（默认: import）"))
+    parser.add_argument("--dry-run", action="store_true", help=("Validate and preview without writing" if en else "仅校验并预览，不写入数据库"))
+    parser.add_argument("--db", default=None, help=("SQLite path (default: YOURRADAR_DB or YOURRADAR_HOME/radar.db)" if en else "SQLite 数据库路径（默认: YOURRADAR_DB 或 YOURRADAR_HOME/radar.db）"))
+    parser.add_argument("--sources", default=None, help=("Path to sources.json for checking ID conflicts" if en else "sources.json 路径（仅用于冲突隔离校验）"))
+    parser.add_argument("--json", action="store_true", help=("Output structured JSON" if en else "输出 JSON 格式结果"))
     return parser
 
 
@@ -275,6 +277,16 @@ def import_cli(argv: list[str] | None = None) -> int:
 
     if as_json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
+    elif content_language(HOME) == "en":
+        label = "[DRY-RUN]" if res["dry_run"] else "Imported"
+        print(f"{label} {res['source_id']} ({res['source_name']}) "
+              f"{res['valid_entries']}/{res['total_records']} valid, {res['skipped']} skipped")
+        if res["dry_run"]:
+            if res["sample_titles"]:
+                print("First entry", res["sample_titles"][0][:80])
+        else:
+            print(f"{res['inserted']} new, {res['updated']} updated, "
+                  f"{res['new_groups']} new groups, {res['duplicates']} duplicates skipped")
     elif res["dry_run"]:
         sample = res["sample_titles"][0][:80] if res["sample_titles"] else ""
         print(

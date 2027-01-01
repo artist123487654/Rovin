@@ -60,7 +60,7 @@ class OpportunityDetailScreen extends StatelessWidget {
             ? loc.opportunityStatusLabel(rawStatus)
             : '';
         final updatedText = live.updatedAt.trim().isNotEmpty
-            ? loc.beijingDateTime(live.updatedAt)
+            ? loc.articleDateTime(live.updatedAt)
             : '';
         final metaTail = <String>[
           if (statusLabel.isNotEmpty) statusLabel,

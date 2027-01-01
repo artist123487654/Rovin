@@ -431,6 +431,15 @@ test('turn.ts CLI contract: runs selected nativeId with matching CODEX_HOME and 
     assert.notEqual(badRes.code, 0);
     assert.ok(badRes.events.some((e) => typeof e.error === 'string' && e.error.includes('实例')));
     assert.ok(!badRes.events.some((e) => e.done === true));
+    const missingEn = await runTurn({
+      engine: 'codex',
+      nativeId: '0000000000000000deadbeef',
+      agent: 'model-primary-codex-plus',
+      contentLanguage: 'en',
+      text: 'hello',
+    });
+    assert.notEqual(missingEn.code, 0);
+    assert.ok(missingEn.events.some((e) => e.error === 'The host could not find the selected codex instance.'));
   } finally {
     await fx.cleanup();
   }

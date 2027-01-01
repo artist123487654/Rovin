@@ -67,6 +67,7 @@ export function Choice({
   change,
   icon,
   note,
+  disabled = false,
   heading = false,
   searchable = false,
 }: {
@@ -76,6 +77,7 @@ export function Choice({
   change: (id: string) => void;
   icon?: React.ReactNode;
   note?: string;
+  disabled?: boolean;
   heading?: boolean;
   searchable?: boolean;
 }) {
@@ -111,7 +113,7 @@ export function Choice({
       ref={anchor}
       className={"choice menu" + id}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
+        if (disabled || e.nativeEvent.isComposing) return;
         if (!open) {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -152,6 +154,7 @@ export function Choice({
     >
       <button
         type="button"
+        disabled={disabled}
         className="trigger"
         aria-label={label}
         title={heading && current ? [label, current.name].join(" · ") : heading ? label : undefined}

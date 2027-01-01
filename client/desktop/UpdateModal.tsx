@@ -1,5 +1,6 @@
 import { ExternalLink, X } from "lucide-react";
 import { Modal } from "./Appearance";
+import { releaseSection } from "./contentLanguage";
 import { useI18n } from "./i18n";
 import { Markdown, type UpdateState } from "./shared";
 
@@ -19,7 +20,7 @@ export function UpdateModal({
   const { isEn, t, formatDate } = useI18n();
   const latest = info.latestVersion || info.tagName || "";
   const published = info.publishedAt ? formatDate(info.publishedAt) : "";
-  const rawNotes = info.releaseNotes?.trim() || "";
+  const rawNotes = releaseSection(info.releaseNotes || "", isEn);
   const notes =
     isEn && rawNotes.endsWith(ZH_TRUNCATED_NOTE_SUFFIX)
       ? rawNotes.slice(0, -ZH_TRUNCATED_NOTE_SUFFIX.length) +
@@ -66,7 +67,7 @@ export function UpdateModal({
           )}
         </div>
         <div className="update-source-note">
-          {isEn ? (
+          {window.radar.installed ? t("update.installed") : isEn ? (
             <>
               {t("update.modal.sourceNotePart1")}
               <code>npm ci &amp;&amp; npm run build</code>

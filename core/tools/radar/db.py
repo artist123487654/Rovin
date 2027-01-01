@@ -41,7 +41,7 @@ def beijing_day_bounds(now: datetime | None = None) -> tuple[str, str]:
     end_bj = start_bj + timedelta(days=1)
     return format_iso_utc(start_bj), format_iso_utc(end_bj)
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 FIRST_FETCH_WINDOW = timedelta(hours=24)
 FIRST_FETCH_UNDATED_LIMIT = 60
 
@@ -134,6 +134,15 @@ CREATE INDEX IF NOT EXISTS idx_items_source_norm_url ON items(source_id, norm_ur
 CREATE INDEX IF NOT EXISTS idx_items_norm_url ON items(norm_url);
 CREATE INDEX IF NOT EXISTS idx_items_published ON items(published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_seq ON items(seq DESC);
+
+CREATE TABLE IF NOT EXISTS article_translations (
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    target TEXT NOT NULL,
+    source_kind TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    body TEXT NOT NULL,
+    PRIMARY KEY (item_id, target, source_kind)
+);
 
 CREATE TABLE IF NOT EXISTS item_revisions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -397,6 +406,8 @@ class IntelligenceDB:
             self.conn.execute("PRAGMA journal_mode=WAL;")
             self.conn.executescript(SCHEMA_SQL)
             self._ensure_column("triage_results", "title_zh", "TEXT NOT NULL DEFAULT ''")
+            for column in ("translated_title", "title_language", "title_source"):
+                self._ensure_column("triage_results", column, "TEXT NOT NULL DEFAULT ''")
             self._ensure_column("triage_results", "digested_at", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column("items", "content_zh", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column("sources", "retry_at", "TEXT NOT NULL DEFAULT ''")
@@ -421,6 +432,7 @@ class IntelligenceDB:
             "group_title_tokens",
             "items",
             "item_revisions",
+            "article_translations",
             "items_fts",
             "read_cursors",
             "read_marks",
@@ -450,7 +462,7 @@ class IntelligenceDB:
         if "retry_at" not in self._table_columns("sources"):
             return False
         triage_cols = self._table_columns("triage_results")
-        if "title_zh" not in triage_cols or "digested_at" not in triage_cols:
+        if not {"title_zh", "translated_title", "title_language", "title_source", "digested_at"} <= triage_cols:
             return False
         if "content_zh" not in self._table_columns("items"):
             return False
@@ -2460,10 +2472,10 @@ class IntelligenceDB:
                     """
                     INSERT INTO triage_results(
                         group_id, last_triaged_seq, decision, bucket, priority,
-                        urgent, event_key, matched_topic, reason, title_zh, model,
+                        urgent, event_key, matched_topic, reason, title_zh, translated_title, title_language, title_source, model,
                         triaged_at, consumed_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
                     ON CONFLICT(group_id) DO UPDATE SET
                         last_triaged_seq = excluded.last_triaged_seq,
                         decision = excluded.decision,
@@ -2474,6 +2486,9 @@ class IntelligenceDB:
                         matched_topic = excluded.matched_topic,
                         reason = excluded.reason,
                         title_zh = excluded.title_zh,
+                        translated_title = excluded.translated_title,
+                        title_language = excluded.title_language,
+                        title_source = excluded.title_source,
                         model = excluded.model,
                         triaged_at = excluded.triaged_at,
                         consumed_at = CASE
@@ -2492,6 +2507,9 @@ class IntelligenceDB:
                         str(r.get("matched_topic", "")),
                         str(r.get("reason", "")),
                         title_zh,
+                        r.get("translated_title", "") if decision == "keep" else "",
+                        r.get("title_language", ""),
+                        r.get("title_source", ""),
                         model,
                         now_iso,
                     ),
@@ -2579,6 +2597,9 @@ class IntelligenceDB:
 
         where_sql = " AND ".join(where)
         has_title_zh = "title_zh" in self._table_columns("triage_results")
+        translated_expr = ("tr.translated_title, tr.title_language, tr.title_source"
+                           if "title_source" in self._table_columns("triage_results")
+                           else "'' AS translated_title, '' AS title_language, '' AS title_source")
         title_zh_expr = "tr.title_zh" if has_title_zh else "'' AS title_zh"
 
         total = int(
@@ -2597,7 +2618,7 @@ class IntelligenceDB:
                    tr.event_key,
                    tr.matched_topic,
                    tr.reason,
-                   {title_zh_expr},
+                   {title_zh_expr}, {translated_expr},
                    tr.triaged_at,
                    tr.consumed_at,
                    g.canonical_title AS title,
@@ -3064,11 +3085,12 @@ class IntelligenceDB:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def update_item_content_zh(self, item_id: int, content_zh: str) -> None:
-        if self.read_only:
-            raise RuntimeError("Cannot write in read-only mode")
-        self.conn.execute(
-            "UPDATE items SET content_zh = ? WHERE id = ?",
-            (str(content_zh or ""), int(item_id)),
-        )
-        self.conn.commit()
+    def cache_translation(self, item_id: int, target: str, kind: str, digest: str, body: str) -> None:
+        """Keep a single current translation per article, target and source type."""
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO article_translations(item_id,target,source_kind,source_hash,body)
+                   VALUES (?,?,?,?,?) ON CONFLICT(item_id,target,source_kind)
+                   DO UPDATE SET source_hash=excluded.source_hash,body=excluded.body""",
+                (item_id, target, kind, digest, body),
+            )

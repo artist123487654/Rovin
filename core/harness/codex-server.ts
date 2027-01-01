@@ -54,7 +54,7 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
       }
       let accepted = false;
       if (matches(p) && subject && canAccept && !opts.signal.aborted) {
-        const title = permissions ? '请求本轮权限' : network ? '访问网络' : files ? '修改文件' : '执行命令';
+        const title = permissions ? 'permissions' : network ? 'network' : files ? 'files' : 'command';
         accepted = await opts.onApproval?.({title,detail}) ?? false;
       }
       accepted &&= !opts.signal.aborted && matches(p);
@@ -64,14 +64,14 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
     notify(method,p) {
       if (!matches(p)) return;
       if (method === 'error') {
-        const reason = p.error?.message || '模型连接失败';
+        const reason = p.error?.message || 'Model connection failed';
         if (p.willRetry) {
           opts.onRetry?.(reason);
-          opts.onStatus?.('Codex 正在重试…');
+          opts.onStatus?.('Codex is retrying…');
         }
         else finish(Error(reason));
       } else if (method === 'turn/completed' && (!turnId || turnId === p.turn?.id)) {
-        finish(p.turn?.status === 'completed' ? undefined : Error(p.turn?.error?.message || (p.turn?.status === 'interrupted' ? 'Codex 本轮已中断' : 'Codex 未完成本轮请求（' + (p.turn?.status || '未知状态') + '）')));
+        finish(p.turn?.status === 'completed' ? undefined : Error(p.turn?.error?.message || (p.turn?.status === 'interrupted' ? 'Codex was interrupted' : 'Codex did not complete the turn (' + (p.turn?.status || 'unknown') + ')')));
       } else if (method === 'item/reasoning/summaryTextDelta' && typeof p.delta==='string') {
         if (summaryItem!==p.itemId || summaryIndex!==p.summaryIndex) summary='';
         summaryItem=p.itemId;
@@ -87,13 +87,13 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
         if (t) opts.onUsage({promptTokens:t.inputTokens,completionTokens:t.outputTokens,cachedTokens:t.cachedInputTokens,
           totalTokens:t.totalTokens,estimated:false});
       } else if (method === 'thread/compacted' || /compact/i.test(method)) {
-        opts.onStatus?.('已自动压缩会话上下文');
+        opts.onStatus?.('Conversation context compacted');
       } else if (method === 'item/started' || method === 'item/completed') {
         const item = p.item;
         if (!item?.id) return;
         const done = method === 'item/completed';
         if (item.type === 'contextCompaction' || /compact/i.test(String(item.type ?? ''))) {
-          opts.onStatus?.('已自动压缩会话上下文');
+          opts.onStatus?.('Conversation context compacted');
           return;
         }
         if (item.type === 'reasoning') {
@@ -141,8 +141,8 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
     };
     const isFork = Boolean(opts.forkFrom?.sessionId);
     opts.onStatus?.(
-      isFork ? '正在从原 Codex 会话原生分叉…'
-        : opts.sessionId ? '正在恢复 Codex 会话…' : '正在建立 Codex 会话…',
+      isFork ? 'Forking the Codex session…'
+        : opts.sessionId ? 'Resuming the Codex session…' : 'Starting a Codex session…',
     );
     const binding = isFork
       ? await server.call('thread/fork', { ...params, threadId: opts.forkFrom!.sessionId })
@@ -150,10 +150,10 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
           opts.sessionId ? { ...params, threadId: opts.sessionId }
             : opts.ephemeral ? { ...params, ephemeral: true } : params);
     threadId = binding.thread?.id;
-    if (!threadId) throw Error('Codex 未返回会话 ID');
+    if (!threadId) throw Error('Codex did not return a session ID');
     await opts.onSession(threadId);
     opts.signal.throwIfAborted();
-    opts.onStatus?.('正在提交给 Codex…');
+    opts.onStatus?.('Sending to Codex…');
     const started = await server.call('turn/start', {
       threadId,
       cwd: opts.cwd,
@@ -170,7 +170,7 @@ export async function runCodexTurn(opts:LocalAgentTurn, env:NodeJS.ProcessEnv, p
       input: [{ type: 'text', text: prompt }, ...(opts.referenceImages ?? []).map(url => ({ type: 'image', url }))],
     });
     turnId = started.turn.id;
-    if (!text) opts.onStatus?.('Codex 已接收，等待模型响应…');
+    if (!text) opts.onStatus?.('Waiting for the model to respond…');
     const error = await completed;
     if (error) throw error;
   } finally {

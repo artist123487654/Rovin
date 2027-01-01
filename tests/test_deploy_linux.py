@@ -310,6 +310,9 @@ class TestLinuxDeploy(unittest.TestCase):
         bin_dir = self.tmp / "srv" / "bin"
 
         env = dict(os.environ)
+        env["LC_MESSAGES"] = "zh_CN.UTF-8"
+        env.pop("ROVIN_CONTENT_LANGUAGE", None)
+        env.pop("LC_ALL", None)
         bash_dir = str(Path(bash_exe).parent)
         env["PATH"] = os.pathsep.join([str(mock_bin), bash_dir, env.get("PATH", "")])
         env["HOME"] = str(self.tmp / "fake_home")
@@ -365,6 +368,7 @@ class TestLinuxDeploy(unittest.TestCase):
         me_path.write_text("# User Custom Profile\n", encoding="utf-8")
 
         # 2. Idempotent re-run of install.sh preserves token & user data, creates backup & .previous
+        env["LC_MESSAGES"] = "en_US.UTF-8"
         proc2 = subprocess.run(
             [bash_exe, _posix_path(bash_exe, standalone_install), *common_args],
             env=env,
@@ -373,6 +377,10 @@ class TestLinuxDeploy(unittest.TestCase):
         )
         out2 = (proc2.stdout + proc2.stderr).decode("utf-8", errors="replace")
         self.assertEqual(proc2.returncode, 0, f"Second (idempotent) install failed:\n{out2}")
+        self.assertIn("Service account checks passed", out2)
+        self.assertNotIn("服务账号运行环境验证通过", out2)
+        self.assertEqual(json.loads((data_dir / "LANGUAGE.json").read_text("utf-8"))["contentLanguage"], "zh")
+        self.assertTrue((install_dir / "core/templates/en/docs/ME.md").is_file())
         self.assertEqual((data_dir / ".env").read_text(encoding="utf-8"), env_before)
         self.assertEqual(me_path.read_text(encoding="utf-8"), "# User Custom Profile\n")
         self.assertTrue((install_dir.parent / f"{install_dir.name}.previous").is_dir())
@@ -391,6 +399,7 @@ class TestLinuxDeploy(unittest.TestCase):
 
         # 4. Tampered runtime tarball must be rejected by SHA-256 verification before extraction
         tamper_env = dict(env)
+        tamper_env["LC_MESSAGES"] = "zh_CN.UTF-8"
         tamper_env["ROVIN_FORCE_OS"] = "Linux"
         tamper_env["ROVIN_FORCE_ARCH"] = "x64"
         tamper_env["ROVIN_FORCE_LIBC"] = "gnu"

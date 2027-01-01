@@ -36,7 +36,7 @@ export function connectStdio(command:string, args:string[], cwd:string, env:Node
       signal ? `signal=${signal}` : null,
       stderrTail.trim() ? `stderr=${stderrTail.trim().slice(-240)}` : null,
     ].filter(Boolean).join(', ');
-    fail(Error(`${label} 已退出${detail ? ` (${detail})` : ''}，请检查 CLI 版本。`));
+    fail(Error(`${label} exited${detail ? ` (${detail})` : ''}. Check the CLI version.`));
   });
   const lines = createInterface({input:child.stdout});
   const send = (data:object) => {
@@ -65,7 +65,7 @@ export function connectStdio(command:string, args:string[], cwd:string, env:Node
   });
   const call = (method:string,params:object) => new Promise<any>((resolve,reject) => {
     if (failure || closed || pending) return reject(failure ?? Error(label+' connection unavailable'));
-    const timer = method === 'session/prompt' ? undefined : setTimeout(()=>fail(Error(label+' 请求超时 '+method)),30000);
+    const timer = method === 'session/prompt' ? undefined : setTimeout(()=>fail(Error(label+' timed out on '+method)),30000);
     pending = {
       resolve(value) { clearTimeout(timer); resolve(value); },
       reject(error) { clearTimeout(timer); reject(error); },

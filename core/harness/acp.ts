@@ -31,7 +31,7 @@ export async function runAcpTurn(opts:LocalAgentTurn, command:string, env:NodeJS
           ? {outcome:'selected',optionId:id} : {outcome:'cancelled'}};
       }
       const allowed = once && sessionId && p.sessionId === sessionId && title &&
-        !opts.signal.aborted && await opts.onApproval?.({title:'执行操作',detail});
+        !opts.signal.aborted && await opts.onApproval?.({title:'operation',detail});
       const choice = allowed && !opts.signal.aborted ? once : reject;
       return {outcome:choice ? {outcome:'selected',optionId:choice.optionId} : {outcome:'cancelled'}};
     },
@@ -48,7 +48,7 @@ export async function runAcpTurn(opts:LocalAgentTurn, command:string, env:NodeJS
         (typeof u?.sessionUpdate === 'string' && /compact/i.test(u.sessionUpdate)) ||
         (typeof u?.status === 'string' && /compact/i.test(u.status))
       ) {
-        opts.onStatus?.('已自动压缩会话上下文');
+        opts.onStatus?.('Conversation context compacted');
       }
       if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') {
         opts.onText(text += u.content.text);
@@ -57,7 +57,7 @@ export async function runAcpTurn(opts:LocalAgentTurn, command:string, env:NodeJS
         const title = u.title || calls.get(id) || u.kind || 'tool';
         calls.set(id,title);
         if (/compact/i.test(String(title)) || /compact/i.test(String(u.kind ?? ''))) {
-          opts.onStatus?.('已自动压缩会话上下文');
+          opts.onStatus?.('Conversation context compacted');
         }
         if (typeof u.rawInput?.command === 'string' && u.rawInput.command) commands.set(id,u.rawInput.command);
         const command = commands.get(id);
@@ -84,7 +84,7 @@ export async function runAcpTurn(opts:LocalAgentTurn, command:string, env:NodeJS
       : await rpc.call(opts.sessionId ? 'session/load' : 'session/new',
           { sessionId: opts.sessionId, cwd: opts.cwd, mcpServers: [] });
     sessionId = isFork ? binding.sessionId : (opts.sessionId || binding.sessionId);
-    if (!sessionId) throw Error('原生 Agent 没有返回会话 ID。');
+    if (!sessionId) throw Error('Native agent did not return a session ID.');
     await opts.onSession(sessionId);
     let config = nativeOptions(binding.configOptions ?? []);
     const publishControls = () => opts.onNativeControls?.([
@@ -140,7 +140,7 @@ export async function runAcpTurn(opts:LocalAgentTurn, command:string, env:NodeJS
     const usage = result.usage;
     if (usage) opts.onUsage({promptTokens:usage.inputTokens,completionTokens:usage.outputTokens,
       cachedTokens:usage.cachedReadTokens ?? 0,totalTokens:usage.totalTokens ?? usage.inputTokens+usage.outputTokens,estimated:false});
-    if (!text && !calls.size) throw Error(opts.kind+' 未返回内容（'+result.stopReason+'）。');
+    if (!text && !calls.size) throw Error(opts.kind+' returned no content ('+result.stopReason+').');
   } finally {
     opts.signal.removeEventListener('abort',abort);
     rpc.close();

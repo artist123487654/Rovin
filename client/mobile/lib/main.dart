@@ -29,7 +29,7 @@ class YourRadarApp extends StatefulWidget {
     this.mobileController,
     this.updateController,
     this.initialMode = AppThemeMode.paper,
-    this.initialLanguage = AppLanguage.zh,
+    this.initialLanguage = AppLanguage.system,
   });
   final AppThemeMode initialMode;
   final AppLanguage initialLanguage;

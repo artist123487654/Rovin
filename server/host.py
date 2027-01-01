@@ -9,11 +9,13 @@ import ssl
 import subprocess
 
 from core.settings import HOME, ROOT, WORK, ENGINES, LOCK, atomic, config, models, save_config
+from core.tools.radar.messages import service_error
+from core.language import content_language, language_explicit, set_content_language
 from core.runtime import jobs
 from core.tools.radar.mobile import create_mobile_http_server
 
 
-HOST_VERSION = "0.1.3-beta"
+HOST_VERSION = "0.1.4-beta"
 
 
 def profile(data):
@@ -25,9 +27,9 @@ def profile(data):
         if "text" in data:
             text = data["text"]
             if not isinstance(text, str) or len(text.encode("utf-8")) > 65536:
-                return {"error":"内容请控制在 64 KB 内。"}
+                return service_error("profile_size")
             if data.get("original") != current:
-                return {"error":"这份资料已在别处修改，请先复制草稿，再重新打开。"}
+                return service_error("profile_conflict")
             atomic(path, text)
             current = text
         return {"text": current}
@@ -54,7 +56,9 @@ def save_files(files):
             file = folder / f"{i}-{name}"
             file.write_bytes(data)
             paths.append(file.relative_to(WORK).as_posix())
-        return "\n\n附件（工作区相对路径，按资料读取）\n" + "\n".join(paths)
+        heading = ("Attachments (workspace-relative paths, read as reference material)"
+                   if content_language(HOME) == "en" else "附件（工作区相对路径，按资料读取）")
+        return "\n\n" + heading + "\n" + "\n".join(paths)
     except Exception:
         shutil.rmtree(folder,ignore_errors=True)
         raise
@@ -102,10 +106,13 @@ def control(action, payload):
             db.close()
     if action == "profile":
         return profile(payload)
-    if action == "config":
-        return {**config(), "hostVersion": HOST_VERSION}
-    if action == "save":
-        return {**save_config(payload), "hostVersion": HOST_VERSION}
+    if action in ("config", "save", "language"):
+        with LOCK:
+            if action == "language":
+                set_content_language(HOME, payload["contentLanguage"])
+            cfg = save_config(payload) if action == "save" else config()
+            return {**cfg, "hostVersion": HOST_VERSION, "contentLanguage": content_language(HOME),
+                    "contentLanguageExplicit": language_explicit(HOME)}
     if action == "agents":
         env = {k:v for k,v in os.environ.items() if not k.startswith("YOURRADAR_")}
         check = subprocess.run(["node",str(ROOT/"core/harness/models.ts"),"detect"],
@@ -140,9 +147,9 @@ def control(action, payload):
     if action == "send":
         cfg = config()
         if not cfg["agent"]:
-            return {"error":"请先在设置中选择 Agent 模型。"}
+            return service_error("agent_missing")
         if cfg["engine"]=="api" and (not cfg["hasKey"] or not cfg["endpoint"]):
-            return {"error":"请先设置研究与对话的 API 连接。"}
+            return service_error("agent_connection")
         text = payload["text"]
         if payload.get("files"):
             text += save_files(payload["files"])
@@ -195,7 +202,7 @@ def server(args, *, local_token=None):
         tls.load_cert_chain(args.cert,args.key)
     addr = ipaddress.ip_address(args.host)
     if addr.is_unspecified or not addr.is_loopback and not tls:
-        raise ValueError("仅允许指定本机地址。局域网或 Tailscale 需要 --cert 和 --key。")
+        raise ValueError('Only local addresses are allowed. For LAN or Tailscale use --cert and --key.' if content_language(HOME) == "en" else "仅允许指定本机地址。局域网或 Tailscale 需要 --cert 和 --key。")
     token = local_token or os.getenv("YOURRADAR_TOKEN") or secrets.token_urlsafe(32)
     def dispatch(action, data):
         if action == "direct":
@@ -211,14 +218,14 @@ def server(args, *, local_token=None):
             print("Tailscale", result.get("address") or result.get("error"), flush=True)
     print("Rovin", "https" if tls else "http", args.host, http.server_port, flush=True)
     if not local_token and not os.getenv("YOURRADAR_TOKEN"):
-        print("本次访问令牌（仅交给自己的设备）", token, flush=True)
+        print('Access token for this session (only share with your own devices)' if content_language(HOME) == "en" else "本次访问令牌（仅交给自己的设备）", token, flush=True)
     if getattr(args,"desktop",False):
         if args.host!="127.0.0.1" or tls:
-            raise ValueError("桌面快捷启动仅允许本机回环")
+            raise ValueError('Quick launch requires a loopback address.' if content_language(HOME) == "en" else "桌面快捷启动仅允许本机回环")
         desktop = ROOT/"client/desktop"
         exe = desktop/"node_modules/electron/dist/electron.exe"
         if not exe.is_file() or not (desktop/"dist/index.html").is_file():
-            raise FileNotFoundError("请先在 client/desktop 运行 npm ci 和 npm run build")
+            raise FileNotFoundError('Run npm ci and npm run build in client/desktop first.' if content_language(HOME) == "en" else "请先在 client/desktop 运行 npm ci 和 npm run build")
         env = {k:v for k,v in os.environ.items() if not k.startswith("YOURRADAR_")}
         env.update(YOURRADAR_DESKTOP_PORT=str(http.server_port),YOURRADAR_DESKTOP_TOKEN=token)
         env.pop("ELECTRON_RUN_AS_NODE", None)

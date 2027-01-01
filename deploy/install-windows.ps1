@@ -36,6 +36,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+function Get-RovinText([string]$English, [string]$Chinese) {
+    if ((Get-UICulture).TwoLetterISOLanguageName -eq "zh") { return $Chinese }
+    return $English
+}
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $ScriptDir
 $DeployPy = Join-Path $ScriptDir "rovin_deploy.py"
@@ -72,7 +76,7 @@ function Resolve-RovinPython {
             return (Resolve-Path $cand).Path
         }
     }
-    throw "未找到带 SQLite FTS5 的 Python 3.11+。请先从 python.org 安装官方安装包，或通过 -Python / YOURRADAR_PYTHON 指定路径。"
+    throw (Get-RovinText "Install Python 3.11+ with SQLite FTS5 or specify -Python or YOURRADAR_PYTHON." "未找到带 SQLite FTS5 的 Python 3.11+。请先从 python.org 安装官方安装包，或通过 -Python / YOURRADAR_PYTHON 指定路径。")
 }
 
 function Test-HostPortInUse {
@@ -87,7 +91,7 @@ $env:PYTHONDONTWRITEBYTECODE = "1"
 
 if ($Action -in @("install", "upgrade", "restore", "rollback") -and -not $DryRun -and $Port -gt 0) {
     if (Test-HostPortInUse -PythonExe $PyExe -CheckPort $Port) {
-        throw "检测到本机 127.0.0.1:$Port 仍有运行中的 Rovin 主机。请先关闭 Rovin 窗口和终端主机后再执行 $Action（隔离多实例可传 -Port 0 或自定义端口）。"
+        throw (Get-RovinText "Rovin is still running on port $Port. Stop the host before $Action. For isolated instances use -Port 0 or a custom port." "检测到本机 127.0.0.1:$Port 仍有运行中的 Rovin 主机。请先关闭 Rovin 窗口和终端主机后再执行 $Action（隔离多实例可传 -Port 0 或自定义端口）。")
     }
 }
 
@@ -100,7 +104,7 @@ switch ($Action) {
     }
     "package" {
         $src = if ($Source) { $Source } else { $RepoRoot }
-        if (-not $Output) { throw "package 操作需要指定 -Output <输出.tar.gz 或 .zip 路径>。" }
+        if (-not $Output) { throw (Get-RovinText "Specify -Output with a .tar.gz or .zip path." "package 操作需要指定 -Output <输出.tar.gz 或 .zip 路径>。") }
         $pyArgs += @("--source", $src, "--output", $Output)
         if ($Version) { $pyArgs += @("--version", $Version) }
     }
@@ -109,7 +113,7 @@ switch ($Action) {
         $pyArgs += @("--data-dir", $DataDir, "--output", $out)
     }
     "restore" {
-        if (-not $BackupFile) { throw "restore 操作需要指定 -BackupFile <备份.tar.gz 路径>。" }
+        if (-not $BackupFile) { throw (Get-RovinText "Specify -BackupFile with a .tar.gz backup path." "restore 操作需要指定 -BackupFile <备份.tar.gz 路径>。") }
         $pyArgs += @("--backup", $BackupFile, "--data-dir", $DataDir)
         if ($Sha256) { $pyArgs += @("--sha256", $Sha256) }
         if ($Force) { $pyArgs += "--force" }
@@ -123,7 +127,7 @@ switch ($Action) {
             if (Test-Path (Join-Path $RepoRoot "yourradar.py")) {
                 $Source = $RepoRoot
             } else {
-                throw "请指定 -Source、-Archive 或 -Version。"
+                throw (Get-RovinText "Specify -Source, -Archive or -Version." "请指定 -Source、-Archive 或 -Version。")
             }
         }
         $pyArgs += @(
@@ -154,12 +158,12 @@ if ($LASTEXITCODE -ne 0) {
 
 if (($Action -eq "install" -or $Action -eq "upgrade") -and -not $DryRun) {
     Write-Host ""
-    Write-Host "[Rovin] 完成（$Action）。"
-    Write-Host "  应用目录：$InstallDir"
-    Write-Host "  数据目录：$DataDir（已保留）"
+    Write-Host (Get-RovinText "[Rovin] Completed $Action." "[Rovin] 完成（$Action）。")
+    Write-Host (Get-RovinText "  App directory: $InstallDir" "  应用目录：$InstallDir")
+    Write-Host (Get-RovinText "  Data preserved in $DataDir" "  数据目录：$DataDir（已保留）")
     if ($Mode -eq "desktop") {
-        Write-Host "  启动方式：双击或运行 $(Join-Path $InstallDir 'Rovin.cmd')"
+        Write-Host (Get-RovinText "  Launch $(Join-Path $InstallDir 'Rovin.cmd')" "  启动方式：双击或运行 $(Join-Path $InstallDir 'Rovin.cmd')")
     } else {
-        Write-Host "  启动方式：`"$PyExe`" -X utf8 `"$(Join-Path $InstallDir 'yourradar.py')`" start"
+        Write-Host (Get-RovinText "  Launch `"$PyExe`" -X utf8 `"$(Join-Path $InstallDir 'yourradar.py')`" start" "  启动方式：`"$PyExe`" -X utf8 `"$(Join-Path $InstallDir 'yourradar.py')`" start")
     }
 }

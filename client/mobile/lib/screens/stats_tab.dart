@@ -150,7 +150,7 @@ class _StatsTabState extends State<StatsTab> {
     final picked = await showCompactDatePicker(
       context: context,
       initialDate: initial.isAfter(today) ? today : initial,
-      helpText: loc.text('选择统计日期'),
+      helpText: "${loc.text('选择统计日期')} · UTC+8",
       cancelText: loc.text('取消'),
       confirmText: loc.text('确定'),
       firstDate: DateTime(2025, 1, 1),
@@ -230,6 +230,10 @@ class _StatsTabState extends State<StatsTab> {
               ),
             ),
             actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Center(child: Text('UTC+8', style: TextStyle(color: p.muted, fontSize: 12))),
+              ),
               if (ctrl.loadingStats)
                 Padding(
                   padding: const EdgeInsets.only(right: 18),

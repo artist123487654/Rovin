@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import locale
 import os
 import platform
 import re
@@ -103,6 +104,12 @@ _DESKTOP_FILES = ("Rovin.cmd", "start.cmd")
 _DESKTOP_DIRS = ("client/desktop",)
 
 
+def _text(en: str, zh: str) -> str:
+    # This installer also runs before the application package is available.
+    lang = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG") or locale.getlocale()[0] or "en"
+    return zh if lang.lower().startswith("zh") else en
+
+
 class DeployError(RuntimeError):
     """Expected operational or validation error."""
 
@@ -120,9 +127,9 @@ class _StrictGitHubRedirect(urllib.request.HTTPRedirectHandler):
 def _validate_github_url(url: str) -> str:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_GITHUB_HOSTS:
-        raise DeployError(f"拒绝访问非受信任下载地址：{url}")
+        raise DeployError(_text(f"Untrusted download URL {url}", f"拒绝访问非受信任下载地址：{url}"))
     if parsed.username or parsed.password:
-        raise DeployError("拒绝包含凭据的 URL。")
+        raise DeployError(_text("URLs containing credentials are not allowed.", "拒绝包含凭据的 URL。"))
     return url
 
 
@@ -156,7 +163,7 @@ def parse_sha256_spec(spec: str | None, archive_name: str = "") -> str | None:
         return raw.lower()
     p = Path(raw)
     if not p.is_file():
-        raise DeployError(f"无效的 SHA-256 值或校验文件：{spec}")
+        raise DeployError(_text(f"Invalid SHA-256 value or file {spec}", f"无效的 SHA-256 值或校验文件：{spec}"))
     return _extract_sha256_from_text(p.read_text(encoding="utf-8"), archive_name)
 
 
@@ -171,14 +178,14 @@ def _extract_sha256_from_text(text: str, archive_name: str = "") -> str:
             fname = parts[1].lstrip("*") if len(parts) > 1 else ""
             matches.append((parts[0].lower(), fname))
     if not matches:
-        raise DeployError("SHA-256 校验文件中未找到合法哈希。")
+        raise DeployError(_text("No valid SHA-256 hash in checksum file.", "SHA-256 校验文件中未找到合法哈希。"))
     if archive_name:
         for digest, fname in matches:
             if fname == archive_name or Path(fname).name == archive_name:
                 return digest
     if len(matches) == 1:
         return matches[0][0]
-    raise DeployError(f"SHA-256 校验文件中未匹配到 {archive_name}。")
+    raise DeployError(_text(f"No checksum found for {archive_name}.", f"SHA-256 校验文件中未匹配到 {archive_name}。"))
 
 
 def _is_excluded_file(name: str) -> bool:
@@ -221,7 +228,7 @@ def _rmtree_force(path: Path) -> None:
 def _iter_clean_files(source_root: Path, mode: str) -> list[Path]:
     """Return sorted relative Paths of clean runtime/source files for the given mode."""
     if mode not in ("server", "desktop", "package"):
-        raise DeployError(f"不支持的模式：{mode}")
+        raise DeployError(_text(f"Unsupported mode {mode}", f"不支持的模式：{mode}"))
     include_desktop = mode in ("desktop", "package")
     files_to_check = list(_SERVER_FILES) + list(_OPTIONAL_FILES)
     dirs_to_walk = list(_SERVER_DIRS)
@@ -237,13 +244,13 @@ def _iter_clean_files(source_root: Path, mode: str) -> list[Path]:
         if candidate.is_file():
             collected.append(Path(rel))
         elif rel in _SERVER_FILES:
-            raise DeployError(f"源码目录缺少必要文件：{rel}")
+            raise DeployError(_text(f"Required source file missing ({rel})", f"源码目录缺少必要文件：{rel}"))
 
     for rel_dir in dirs_to_walk:
         base = source_root / rel_dir
         if not base.is_dir() or base.is_symlink():
             if rel_dir in _SERVER_DIRS:
-                raise DeployError(f"源码目录缺少必要目录：{rel_dir}")
+                raise DeployError(_text(f"Required source directory missing ({rel_dir})", f"源码目录缺少必要目录：{rel_dir}"))
             continue
         for cur_root, dirnames, filenames in os.walk(base, followlinks=False):
             cur_path = Path(cur_root)
@@ -273,7 +280,10 @@ def locate_source_root(base_dir: Path) -> Path:
     for cand in candidates:
         if (cand / "yourradar.py").is_file() and (cand / "core").is_dir() and (cand / "server").is_dir():
             return cand
-    raise DeployError(f"未在 {base_dir} 中找到有效的 Rovin 源码根目录（需包含 yourradar.py、core/、server/）。")
+    raise DeployError(_text(
+        f"No valid Rovin source root in {base_dir}. Expected yourradar.py, core/ and server/.",
+        f"未在 {base_dir} 中找到有效的 Rovin 源码根目录（需包含 yourradar.py、core/、server/）。",
+    ))
 
 
 def _detect_version(source_root: Path) -> str:
@@ -298,17 +308,17 @@ def _detect_version(source_root: Path) -> str:
 
 def _safe_rel_path(member_name: str) -> Path | None:
     if "\x00" in member_name:
-        raise DeployError(f"归档包含非法空字节路径：{member_name!r}")
+        raise DeployError(_text(f"Null byte in archive path {member_name!r}", f"归档包含非法空字节路径：{member_name!r}"))
     norm = member_name.replace("\\", "/")
     if norm in ("", ".", "./"):
         return None
     if norm.startswith("/") or re.match(r"^[A-Za-z]:", norm):
-        raise DeployError(f"拒绝归档中的绝对路径：{member_name}")
+        raise DeployError(_text(f"Absolute archive path {member_name}", f"拒绝归档中的绝对路径：{member_name}"))
     parts = [p for p in norm.split("/") if p and p != "."]
     if not parts:
         return None
     if any(p == ".." for p in parts):
-        raise DeployError(f"拒绝归档中的路径穿越：{member_name}")
+        raise DeployError(_text(f"Path traversal in archive entry {member_name}", f"拒绝归档中的路径穿越：{member_name}"))
     return Path(*parts)
 
 
@@ -325,20 +335,26 @@ def extract_archive_safe(archive_path: Path, dest_dir: Path) -> None:
             for info in zf.infolist():
                 mode = info.external_attr >> 16
                 if stat.S_ISLNK(mode):
-                    raise DeployError(f"拒绝归档中的符号链接：{info.filename}")
+                    raise DeployError(_text(
+                        f"Symbolic link in archive {info.filename}",
+                        f"拒绝归档中的符号链接：{info.filename}",
+                    ))
                 rel = _safe_rel_path(info.filename)
                 if rel is None:
                     continue
                 target = (dest_resolved / rel).resolve()
                 if not target.is_relative_to(dest_resolved):
-                    raise DeployError(f"归档目标超出解压目录：{info.filename}")
+                    raise DeployError(_text(
+                        f"Archive entry outside destination {info.filename}",
+                        f"归档目标超出解压目录：{info.filename}",
+                    ))
                 if info.is_dir():
                     target.mkdir(parents=True, exist_ok=True)
                     continue
                 total_files += 1
                 total_bytes += info.file_size
                 if total_files > MAX_ARCHIVE_FILES or total_bytes > MAX_ARCHIVE_BYTES:
-                    raise DeployError("归档体积或文件数超出安全上限。")
+                    raise DeployError(_text("Archive exceeds the size or file count limit.", "归档体积或文件数超出安全上限。"))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info, "r") as src, target.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
@@ -348,33 +364,45 @@ def extract_archive_safe(archive_path: Path, dest_dir: Path) -> None:
         with tarfile.open(archive_path, "r:*") as tf:
             for member in tf.getmembers():
                 if member.issym() or member.islnk() or member.isdev():
-                    raise DeployError(f"拒绝归档中的链接或设备文件：{member.name}")
+                    raise DeployError(_text(
+                        f"Link or device file in archive {member.name}",
+                        f"拒绝归档中的链接或设备文件：{member.name}",
+                    ))
                 if not (member.isfile() or member.isdir()):
-                    raise DeployError(f"拒绝不支持的归档条目类型：{member.name}")
+                    raise DeployError(_text(
+                        f"Unsupported archive entry type {member.name}",
+                        f"拒绝不支持的归档条目类型：{member.name}",
+                    ))
                 rel = _safe_rel_path(member.name)
                 if rel is None:
                     continue
                 target = (dest_resolved / rel).resolve()
                 if not target.is_relative_to(dest_resolved):
-                    raise DeployError(f"归档目标超出解压目录：{member.name}")
+                    raise DeployError(_text(
+                        f"Archive entry outside destination {member.name}",
+                        f"归档目标超出解压目录：{member.name}",
+                    ))
                 if member.isdir():
                     target.mkdir(parents=True, exist_ok=True)
                     continue
                 total_files += 1
                 total_bytes += member.size
                 if total_files > MAX_ARCHIVE_FILES or total_bytes > MAX_ARCHIVE_BYTES:
-                    raise DeployError("归档体积或文件数超出安全上限。")
+                    raise DeployError(_text("Archive exceeds the size or file count limit.", "归档体积或文件数超出安全上限。"))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 extracted = tf.extractfile(member)
                 if extracted is None:
-                    raise DeployError(f"无法读取归档条目：{member.name}")
+                    raise DeployError(_text(f"Cannot read archive entry {member.name}", f"无法读取归档条目：{member.name}"))
                 with extracted, target.open("wb") as dst:
                     shutil.copyfileobj(extracted, dst)
                 if os.name != "nt" and (member.mode & 0o111):
                     target.chmod(0o755)
         return
 
-    raise DeployError(f"不支持的归档格式：{archive_path.name}（仅支持 .tar.gz / .tgz / .tar / .zip）")
+    raise DeployError(_text(
+        f"Unsupported archive {archive_path.name}. Use .tar.gz, .tgz, .tar or .zip.",
+        f"不支持的归档格式：{archive_path.name}（仅支持 .tar.gz / .tgz / .tar / .zip）",
+    ))
 
 
 def package_clean_source(source_dir: Path, output_path: Path, version: str | None = None) -> dict[str, Any]:
@@ -417,7 +445,7 @@ def package_clean_source(source_dir: Path, output_path: Path, version: str | Non
                 import io
                 tf.addfile(meta_info, io.BytesIO(pkg_meta_bytes))
         else:
-            raise DeployError("输出包文件名需以 .tar.gz / .tgz / .zip 结尾。")
+            raise DeployError(_text("Output must end in .tar.gz, .tgz or .zip.", "输出包文件名需以 .tar.gz / .tgz / .zip 结尾。"))
         os.replace(tmp_out, output_path)
     finally:
         tmp_out.unlink(missing_ok=True)
@@ -542,26 +570,47 @@ def check_prereqs(mode: str = "server", python_exe: str | None = None, skip_buil
 
     if not py["ok"]:
         errors.append(
-            f"需要带 SQLite FTS5 的 Python 3.11+（当前：{py.get('version', '不可用')}，FTS5={py.get('fts5', False)}）。"
+            _text(
+                f"Python 3.11+ with SQLite FTS5 required (found {py.get('version', 'unavailable')}, FTS5={py.get('fts5', False)}).",
+                f"需要带 SQLite FTS5 的 Python 3.11+（当前：{py.get('version', '不可用')}，FTS5={py.get('fts5', False)}）。",
+            )
         )
     if mode == "desktop" and not skip_build:
         if not node_ok:
-            errors.append(f"桌面端构建与原生 Harness 需要 Node.js 24+（当前：{node_ver or '未安装'}）。")
+            errors.append(_text(
+                f"Desktop builds and the native harness require Node.js 24+ (found {node_ver or 'none'}).",
+                f"桌面端构建与原生 Harness 需要 Node.js 24+（当前：{node_ver or '未安装'}）。",
+            ))
         if not npm_path:
-            errors.append("桌面端构建需要 npm（随 Node.js 24+ 提供）。")
+            errors.append(_text(
+                "Desktop builds require npm bundled with Node.js 24+.",
+                "桌面端构建需要 npm（随 Node.js 24+ 提供）。",
+            ))
     else:
         if not node_ok:
-            warnings.append(f"未检测到 Node.js 24+（当前：{node_ver or '未安装'}）；仅采集/API 服务可运行，原生 Agent 对话需要 Node.js 24+。")
+            warnings.append(_text(
+                f"Node.js 24+ required for native agent chat (found {node_ver or 'none'}). Collection and API service remain available.",
+                f"未检测到 Node.js 24+（当前：{node_ver or '未安装'}）；仅采集/API 服务可运行，原生 Agent 对话需要 Node.js 24+。",
+            ))
     if not ts_path:
-        warnings.append("未检测到 Tailscale（可选，用于多设备直连与安全配对）。")
+        warnings.append(_text(
+            "Tailscale is unavailable. It is optional for direct access and pairing.",
+            "未检测到 Tailscale（可选，用于多设备直连与安全配对）。",
+        ))
     if not opencode["ok"]:
         if opencode["path"]:
             warnings.append(
-                f"检测到 OpenCode（{opencode.get('version') or '未知版本'}，ACP={opencode['acp_ok']}），"
-                "Rovin 现有 ACP 适配已验证 1.x（opencode-ai@1.19.6）。"
+                _text(
+                    f"Found OpenCode {opencode.get('version') or 'unknown'} (ACP={opencode['acp_ok']}). Tested with 1.x (opencode-ai@1.19.6).",
+                    f"检测到 OpenCode（{opencode.get('version') or '未知版本'}，ACP={opencode['acp_ok']}），" "Rovin 现有 ACP 适配已验证 1.x（opencode-ai@1.19.6）。",
+                )
+
             )
         elif not any(agents.values()):
-            warnings.append("未检测到兼容 ACP 的 OpenCode 或其他原生 CLI Agent（opencode/codex/claude/cursor）。")
+            warnings.append(_text(
+                "No ACP-compatible OpenCode or native CLI agent found (opencode/codex/claude/cursor).",
+                "未检测到兼容 ACP 的 OpenCode 或其他原生 CLI Agent（opencode/codex/claude/cursor）。",
+            ))
 
     return {
         "ok": len(errors) == 0,
@@ -583,13 +632,19 @@ def validate_path_isolation(install_dir: Path, data_dir: Path, source_dir: Path 
     data = data_dir.resolve()
     if inst == data or data.is_relative_to(inst) or inst.is_relative_to(data):
         raise DeployError(
-            f"安装目录与数据目录必须隔离，不能相同或互相嵌套：install={inst}, data={data}"
+            _text(
+                f"Installation and data directories must be separate and cannot nest (install={inst}, data={data}).",
+                f"安装目录与数据目录必须隔离，不能相同或互相嵌套：install={inst}, data={data}",
+            )
         )
     if source_dir is not None:
         src = source_dir.resolve()
         if inst == src or inst.is_relative_to(src) or src.is_relative_to(inst):
             raise DeployError(
-                f"安装目录不能与源码目录重合或嵌套：install={inst}, source={src}"
+                _text(
+                    f"Installation and source directories cannot overlap (install={inst}, source={src}).",
+                    f"安装目录不能与源码目录重合或嵌套：install={inst}, source={src}",
+                )
             )
 
 
@@ -603,7 +658,10 @@ def _sqlite_consistent_copy(src_db: Path, dst_db: Path) -> None:
             src_conn.backup(dst_conn)
             check = dst_conn.execute("PRAGMA integrity_check").fetchone()
             if not check or check[0] != "ok":
-                raise DeployError(f"数据库快照完整性校验失败：{src_db.name} -> {check}")
+                raise DeployError(_text(
+                    f"Database snapshot integrity check failed ({src_db.name}, {check}).",
+                    f"数据库快照完整性校验失败：{src_db.name} -> {check}",
+                ))
         finally:
             dst_conn.close()
     finally:
@@ -614,7 +672,7 @@ def backup_data_dir(data_dir: Path, output_path: Path) -> dict[str, Any]:
     """Create a SQLite-consistent, SHA-256 verified backup archive of YOURRADAR_HOME."""
     data_resolved = data_dir.resolve()
     if not data_resolved.is_dir():
-        raise DeployError(f"数据目录不存在：{data_resolved}")
+        raise DeployError(_text(f"Data directory does not exist ({data_resolved}).", f"数据目录不存在：{data_resolved}"))
     output_path = output_path.resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -689,7 +747,10 @@ def _verify_sqlite_integrity(db_path: Path) -> None:
     try:
         row = conn.execute("PRAGMA integrity_check").fetchone()
         if not row or row[0] != "ok":
-            raise DeployError(f"SQLite 完整性校验失败：{db_path.name} -> {row}")
+            raise DeployError(_text(
+                f"SQLite integrity check failed ({db_path.name}, {row}).",
+                f"SQLite 完整性校验失败：{db_path.name} -> {row}",
+            ))
     finally:
         conn.close()
 
@@ -704,17 +765,23 @@ def restore_data_dir(
     """Verify backup manifest + SQLite integrity, then atomically restore data_dir."""
     archive = backup_path.resolve()
     if not archive.is_file():
-        raise DeployError(f"备份文件不存在：{archive}")
+        raise DeployError(_text(f"Backup not found ({archive}).", f"备份文件不存在：{archive}"))
     want_sha = parse_sha256_spec(expected_sha256, archive.name)
     actual_sha = sha256_file(archive)
     if want_sha and actual_sha != want_sha:
-        raise DeployError(f"备份校验和不一致：expected={want_sha}, actual={actual_sha}")
+        raise DeployError(_text(
+            f"Backup checksum mismatch (expected={want_sha}, actual={actual_sha}).",
+            f"备份校验和不一致：expected={want_sha}, actual={actual_sha}",
+        ))
 
     target = data_dir.resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists() and any(target.iterdir()) and not force:
         raise DeployError(
-            f"目标数据目录非空：{target}。请先停止 Rovin 服务，并加 --force 执行恢复（旧目录将自动保留为 .pre-restore-*）。"
+            _text(
+                f"Stop Rovin before restoring into nonempty {target}. Use --force to preserve the old directory as .pre-restore-*.",
+                f"目标数据目录非空：{target}。请先停止 Rovin 服务，并加 --force 执行恢复（旧目录将自动保留为 .pre-restore-*）。",
+            )
         )
 
     stage = target.parent / f".rovin-restore-{secrets.token_hex(6)}"
@@ -723,11 +790,14 @@ def restore_data_dir(
         extract_archive_safe(archive, stage)
         manifest_path = stage / BACKUP_MANIFEST_FILE
         if not manifest_path.is_file():
-            raise DeployError("备份归档缺少 backup-manifest.json，拒绝恢复。")
+            raise DeployError(_text(
+                "Backup lacks backup-manifest.json. Restore blocked.",
+                "备份归档缺少 backup-manifest.json，拒绝恢复。",
+            ))
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         expected_files = manifest.get("files")
         if not isinstance(expected_files, dict):
-            raise DeployError("backup-manifest.json 格式无效。")
+            raise DeployError(_text("Invalid backup-manifest.json.", "backup-manifest.json 格式无效。"))
 
         actual_files: set[str] = set()
         for cur_root, _, filenames in os.walk(stage, followlinks=False):
@@ -737,12 +807,15 @@ def restore_data_dir(
                     actual_files.add(rel)
 
         if actual_files != set(expected_files.keys()):
-            raise DeployError("备份文件清单与归档内容不一致，拒绝恢复。")
+            raise DeployError(_text(
+                "Backup archive does not match the manifest. Restore blocked.",
+                "备份文件清单与归档内容不一致，拒绝恢复。",
+            ))
 
         for rel_str, digest in expected_files.items():
             fpath = stage / rel_str
             if sha256_file(fpath) != digest:
-                raise DeployError(f"备份文件校验失败：{rel_str}")
+                raise DeployError(_text(f"Backup file verification failed ({rel_str}).", f"备份文件校验失败：{rel_str}"))
             if _is_sqlite_file(fpath):
                 _verify_sqlite_integrity(fpath)
 
@@ -753,7 +826,10 @@ def restore_data_dir(
             try:
                 os.replace(target, safety_copy)
             except PermissionError as exc:
-                raise DeployError(f"无法替换数据目录（文件正被占用，请先停止 Rovin 服务）：{target}") from exc
+                raise DeployError(_text(
+                    f"Data directory in use. Stop Rovin before replacing {target}.",
+                    f"无法替换数据目录（文件正被占用，请先停止 Rovin 服务）：{target}",
+                )) from exc
         try:
             os.replace(stage, target)
         except Exception:
@@ -794,9 +870,9 @@ def fetch_github_release(
 ) -> dict[str, Any]:
     """Fetch a pinned official GitHub Release tarball (reusing cache when verified)."""
     if not _REPO_RE.match(repo):
-        raise DeployError(f"非法 GitHub 仓库名：{repo}")
+        raise DeployError(_text(f"Invalid GitHub repository {repo}", f"非法 GitHub 仓库名：{repo}"))
     if version != "latest" and not _TAG_RE.match(version):
-        raise DeployError(f"非法版本号/Tag：{version}")
+        raise DeployError(_text(f"Invalid release tag {version}", f"非法版本号/Tag：{version}"))
 
     headers = {
         "Accept": "application/vnd.github+json",
@@ -838,20 +914,32 @@ def fetch_github_release(
                 break
             if exc.code == 404 and cand != _candidate_release_tags(version)[-1]:
                 continue
-            raise DeployError(f"查询 GitHub Release 失败（HTTP {exc.code}）：{api_url}") from exc
+            raise DeployError(_text(
+                f"Release lookup failed (HTTP {exc.code}) at {api_url}",
+                f"查询 GitHub Release 失败（HTTP {exc.code}）：{api_url}",
+            )) from exc
         except Exception as exc:
-            raise DeployError(f"连接 GitHub Release API 失败：{exc}") from exc
+            raise DeployError(_text(
+                f"GitHub release API connection failed ({exc}).",
+                f"连接 GitHub Release API 失败：{exc}",
+            )) from exc
     if release is None:
-        raise DeployError(f"未找到匹配的 GitHub Release：{last_url}") from last_exc
+        raise DeployError(_text(
+            f"No matching GitHub release at {last_url}",
+            f"未找到匹配的 GitHub Release：{last_url}",
+        )) from last_exc
 
     if release.get("draft"):
-        raise DeployError("拒绝安装 draft（草稿）Release。")
+        raise DeployError(_text("Cannot install a draft release.", "拒绝安装 draft（草稿）Release。"))
     if release.get("prerelease") and not allow_prerelease:
-        raise DeployError("拒绝安装 prerelease（预发布）版本；如需安装请显式加 --allow-prerelease。")
+        raise DeployError(_text(
+            "Use --allow-prerelease to install a pre-release.",
+            "拒绝安装 prerelease（预发布）版本；如需安装请显式加 --allow-prerelease。",
+        ))
 
     tag = str(release.get("tag_name") or "").strip()
     if not tag or not _TAG_RE.match(tag):
-        raise DeployError("Release 元数据缺少合法 tag_name。")
+        raise DeployError(_text("Missing or invalid release tag_name.", "Release 元数据缺少合法 tag_name。"))
 
     assets = release.get("assets") or []
     chosen_asset = None
@@ -921,11 +1009,14 @@ def fetch_github_release(
                         break
                     total += len(chunk)
                     if total > MAX_ARCHIVE_BYTES:
-                        raise DeployError("下载包超出安全大小限制。")
+                        raise DeployError(_text("Download exceeds the size limit.", "下载包超出安全大小限制。"))
                     out.write(chunk)
             dl_sha = sha256_file(tmp_dl)
             if want_sha and dl_sha != want_sha:
-                raise DeployError(f"Release 归档 SHA-256 校验失败：expected={want_sha}, actual={dl_sha}")
+                raise DeployError(_text(
+                    f"Release SHA-256 mismatch (expected={want_sha}, actual={dl_sha}).",
+                    f"Release 归档 SHA-256 校验失败：expected={want_sha}, actual={dl_sha}",
+                ))
             os.replace(tmp_dl, cached_path)
             cached_sha_file.write_text(f"{dl_sha}  {cached_path.name}\n", encoding="utf-8")
         finally:
@@ -947,7 +1038,7 @@ def fetch_github_release(
 def _validate_git_ref(ref: str) -> str:
     val = ref.strip()
     if not val or not _REF_RE.match(val) or val.startswith("/") or val.endswith("/") or ".." in val:
-        raise DeployError(f"非法 Git 引用（branch/tag/commit）：{ref}")
+        raise DeployError(_text(f"Invalid Git ref {ref}", f"非法 Git 引用（branch/tag/commit）：{ref}"))
     return val
 
 
@@ -960,7 +1051,7 @@ def fetch_github_ref(
 ) -> dict[str, Any]:
     """Fetch Rovin source tarball directly from a GitHub branch/tag/commit (no Release required)."""
     if not _REPO_RE.match(repo):
-        raise DeployError(f"非法 GitHub 仓库名：{repo}")
+        raise DeployError(_text(f"Invalid GitHub repository {repo}", f"非法 GitHub 仓库名：{repo}"))
     clean_ref = _validate_git_ref(ref)
 
     headers = {
@@ -1032,11 +1123,14 @@ def fetch_github_ref(
                             break
                         total += len(chunk)
                         if total > MAX_ARCHIVE_BYTES:
-                            raise DeployError("下载包超出安全大小限制。")
+                            raise DeployError(_text("Download exceeds the size limit.", "下载包超出安全大小限制。"))
                         out.write(chunk)
                 dl_sha = sha256_file(tmp_dl)
                 if want_sha and dl_sha != want_sha:
-                    raise DeployError(f"仓库归档 SHA-256 校验失败：expected={want_sha}, actual={dl_sha}")
+                    raise DeployError(_text(
+                        f"Repository archive SHA-256 mismatch (expected={want_sha}, actual={dl_sha}).",
+                        f"仓库归档 SHA-256 校验失败：expected={want_sha}, actual={dl_sha}",
+                    ))
                 os.replace(tmp_dl, cached_path)
                 cached_sha_file.write_text(f"{dl_sha}  {cached_path.name}\n", encoding="utf-8")
                 last_exc = None
@@ -1048,7 +1142,10 @@ def fetch_github_ref(
             finally:
                 tmp_dl.unlink(missing_ok=True)
         if last_exc is not None:
-            raise DeployError(f"从 GitHub 仓库拉取 {repo}@{clean_ref} 失败：{last_exc}") from last_exc
+            raise DeployError(_text(
+                f"Failed to fetch {repo}@{clean_ref} ({last_exc}).",
+                f"从 GitHub 仓库拉取 {repo}@{clean_ref} 失败：{last_exc}",
+            )) from last_exc
     else:
         dl_sha = sha256_file(cached_path)
 
@@ -1099,27 +1196,39 @@ def _smoke_check_stage(stage_dir: Path, python_exe: str) -> None:
             timeout=30,
         )
         if proc.returncode != 0 or "OK" not in proc.stdout:
-            raise DeployError(f"新版本源码预检失败：{proc.stderr.strip() or proc.stdout.strip()}")
+            raise DeployError(_text(
+                f"Source check failed. {proc.stderr.strip() or proc.stdout.strip()}",
+                f"新版本源码预检失败：{proc.stderr.strip() or proc.stdout.strip()}",
+            ))
 
 
 def _build_desktop_in_stage(stage_dir: Path) -> None:
     desktop_dir = stage_dir / "client" / "desktop"
     if not (desktop_dir / "package.json").is_file():
-        raise DeployError("源码包缺少 client/desktop/package.json，无法构建桌面端。")
+        raise DeployError(_text(
+            "Desktop build requires client/desktop/package.json.",
+            "源码包缺少 client/desktop/package.json，无法构建桌面端。",
+        ))
     npm_exe = shutil.which("npm.cmd") if os.name == "nt" else shutil.which("npm")
     if not npm_exe:
         npm_exe = shutil.which("npm")
     if not npm_exe:
-        raise DeployError("未找到 npm，无法构建桌面端依赖。")
+        raise DeployError(_text("Desktop build requires npm.", "未找到 npm，无法构建桌面端依赖。"))
     for cmd in ([npm_exe, "ci", "--no-audit", "--no-fund"], [npm_exe, "run", "build"]):
         proc = subprocess.run(cmd, cwd=str(desktop_dir), capture_output=True, text=True, timeout=600)
         if proc.returncode != 0:
             tail = "\n".join((proc.stderr or proc.stdout).splitlines()[-20:])
-            raise DeployError(f"桌面端构建失败（{' '.join(cmd)}）：\n{tail}")
+            raise DeployError(_text(
+                f"Desktop build failed ({' '.join(cmd)}).\n{tail}",
+                f"桌面端构建失败（{' '.join(cmd)}）：\n{tail}",
+            ))
     if not (desktop_dir / "dist" / "index.html").is_file():
-        raise DeployError("桌面端构建后缺少 client/desktop/dist/index.html。")
+        raise DeployError(_text(
+            "Missing client/desktop/dist/index.html after build.",
+            "桌面端构建后缺少 client/desktop/dist/index.html。",
+        ))
     if os.name == "nt" and not (desktop_dir / "node_modules" / "electron" / "dist" / "electron.exe").is_file():
-        raise DeployError("桌面端构建后缺少 electron.exe。")
+        raise DeployError(_text("Missing electron.exe after build.", "桌面端构建后缺少 electron.exe。"))
 
 
 def _run_host_init(install_dir: Path, data_dir: Path, python_exe: str) -> None:
@@ -1136,7 +1245,10 @@ def _run_host_init(install_dir: Path, data_dir: Path, python_exe: str) -> None:
         timeout=30,
     )
     if proc.returncode != 0:
-        raise DeployError(f"初始化数据目录失败：{proc.stderr.strip() or proc.stdout.strip()}")
+        raise DeployError(_text(
+            f"Data initialization failed. {proc.stderr.strip() or proc.stdout.strip()}",
+            f"初始化数据目录失败：{proc.stderr.strip() or proc.stdout.strip()}",
+        ))
 
 
 def install_or_upgrade(
@@ -1167,14 +1279,20 @@ def install_or_upgrade(
 
     provided_sources = sum(bool(x) for x in (source_dir, archive_path, version, ref))
     if provided_sources != 1:
-        raise DeployError("请且仅指定一种来源：--source、--archive、--ref 或 --version。")
+        raise DeployError(_text(
+            "Choose exactly one of --source, --archive, --ref or --version.",
+            "请且仅指定一种来源：--source、--archive、--ref 或 --version。",
+        ))
 
     if action == "upgrade" and not install_resolved.exists():
-        raise DeployError(f"升级目标目录不存在：{install_resolved}（首次安装请使用 install）。")
+        raise DeployError(_text(
+            f"Upgrade target not found ({install_resolved}). Use install for a fresh setup.",
+            f"升级目标目录不存在：{install_resolved}（首次安装请使用 install）。",
+        ))
 
     prereq = check_prereqs(mode=mode, python_exe=py_exe, skip_build=skip_build)
     if not prereq["ok"]:
-        raise DeployError("环境前置检查未通过：\n- " + "\n- ".join(prereq["errors"]))
+        raise DeployError(_text("Prerequisite check failed.\n- ", "环境前置检查未通过：\n- ") + "\n- ".join(prereq["errors"]))
 
     validate_path_isolation(install_resolved, data_resolved, source_dir=source_dir)
 
@@ -1201,11 +1319,14 @@ def install_or_upgrade(
         elif archive_path is not None:
             arc = archive_path.resolve()
             if not arc.is_file():
-                raise DeployError(f"源码归档不存在：{arc}")
+                raise DeployError(_text(f"Source archive not found ({arc}).", f"源码归档不存在：{arc}"))
             want_sha = parse_sha256_spec(expected_sha256, arc.name)
             actual_sha = sha256_file(arc)
             if want_sha and actual_sha != want_sha:
-                raise DeployError(f"归档 SHA-256 校验失败：expected={want_sha}, actual={actual_sha}")
+                raise DeployError(_text(
+                    f"Archive SHA-256 mismatch (expected={want_sha}, actual={actual_sha}).",
+                    f"归档 SHA-256 校验失败：expected={want_sha}, actual={actual_sha}",
+                ))
             extract_archive_safe(arc, Path(extract_td))
             src_root = locate_source_root(Path(extract_td))
             resolved_version = _detect_version(src_root)
@@ -1297,7 +1418,10 @@ def install_or_upgrade(
                     os.replace(install_resolved, prev_tmp)
                 except PermissionError as exc:
                     raise DeployError(
-                        f"无法替换安装目录（文件正被占用，请先关闭正在运行的 Rovin 窗口和主机）：{install_resolved}"
+                        _text(
+                            f"Close the Rovin window and stop the host before replacing {install_resolved}.",
+                            f"无法替换安装目录（文件正被占用，请先关闭正在运行的 Rovin 窗口和主机）：{install_resolved}",
+                        )
                     ) from exc
                 moved_old = True
             try:
@@ -1311,8 +1435,11 @@ def install_or_upgrade(
                         os.replace(install_resolved, broken_tmp)
                     except PermissionError as lock_exc:
                         raise DeployError(
-                            f"升级后初始化失败（{init_exc}），且新安装目录因文件被占用无法自动移开：{install_resolved}；"
-                            f"旧版本已完整保留在 {prev_tmp if moved_old else '无'}，关闭占用进程后可手工恢复。"
+                            _text(
+                                f"Upgrade initialization failed ({init_exc}). The new directory {install_resolved} is in use. Close the processes and restore the previous installation manually if available ({prev_tmp if moved_old else 'none'}).",
+                                f"升级后初始化失败（{init_exc}），且新安装目录因文件被占用无法自动移开：{install_resolved}；" f"旧版本已完整保留在 {prev_tmp if moved_old else '无'}，关闭占用进程后可手工恢复。",
+                            )
+
                         ) from lock_exc
                 if moved_old and prev_tmp.exists():
                     os.replace(prev_tmp, install_resolved)
@@ -1357,14 +1484,17 @@ def rollback_install(install_dir: Path, data_dir: Path, python_exe: str | None =
     inst = install_dir.resolve()
     prev_slot = inst.parent / f"{inst.name}.previous"
     if not prev_slot.is_dir() or not (prev_slot / "yourradar.py").is_file():
-        raise DeployError(f"未找到可回滚的上一版本目录：{prev_slot}")
+        raise DeployError(_text(f"No previous version at {prev_slot}.", f"未找到可回滚的上一版本目录：{prev_slot}"))
     failed_tmp = inst.parent / f".rovin-failed-{secrets.token_hex(6)}"
     try:
         if inst.exists():
             try:
                 os.replace(inst, failed_tmp)
             except PermissionError as exc:
-                raise DeployError(f"无法回滚（安装目录文件正被占用，请先关闭 Rovin）：{inst}") from exc
+                raise DeployError(_text(
+                    f"Cannot roll back while {inst} is in use. Close Rovin first.",
+                    f"无法回滚（安装目录文件正被占用，请先关闭 Rovin）：{inst}",
+                )) from exc
         os.replace(prev_slot, inst)
         _run_host_init(inst, data_dir.resolve(), python_exe or sys.executable)
         if failed_tmp.exists():
@@ -1407,52 +1537,103 @@ def _default_data_dir() -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="rovin_deploy", description="Rovin 正式安装、升级、打包与备份恢复工具")
-    p.add_argument("--json", action="store_true", dest="as_json", help="以 JSON 输出结果")
+    p = argparse.ArgumentParser(prog="rovin_deploy", description=_text(
+        "Install, upgrade, package, back up and restore Rovin",
+        "Rovin 正式安装、升级、打包与备份恢复工具",
+    ))
+    p.add_argument("--json", action="store_true", dest="as_json", help=_text("Print JSON results", "以 JSON 输出结果"))
     sub = p.add_subparsers(dest="command", required=True)
 
-    c = sub.add_parser("check", help="检查运行与构建前置条件")
+    c = sub.add_parser("check", help=_text("Check runtime and build requirements", "检查运行与构建前置条件"))
     c.add_argument("--mode", choices=["server", "desktop"], default=_default_mode())
     c.add_argument("--python", dest="python_exe")
     c.add_argument("--skip-build", action="store_true")
 
-    pk = sub.add_parser("package", help="从源码导出干净可复用的 Rovin 源码包（.tar.gz/.zip）和 .sha256")
-    pk.add_argument("--source", required=True, help="Rovin 或 monorepo 源码目录")
-    pk.add_argument("--output", required=True, help="输出归档路径（.tar.gz / .zip）")
-    pk.add_argument("--version", help="显式指定版本号")
+    pk = sub.add_parser("package", help=_text(
+        "Export a clean source archive (.tar.gz or .zip) and SHA-256 file",
+        "从源码导出干净可复用的 Rovin 源码包（.tar.gz/.zip）和 .sha256",
+    ))
+    pk.add_argument("--source", required=True, help=_text("Rovin source or monorepo", "Rovin 或 monorepo 源码目录"))
+    pk.add_argument("--output", required=True, help=_text(
+        "Destination archive (.tar.gz or .zip)",
+        "输出归档路径（.tar.gz / .zip）",
+    ))
+    pk.add_argument("--version", help=_text("Override version", "显式指定版本号"))
 
     for name in ("install", "upgrade"):
-        cmd = sub.add_parser(name, help="干净安装或安全升级 Rovin（保留 .yourradar）")
+        cmd = sub.add_parser(name, help=_text(
+            "Install or upgrade while keeping user data",
+            "干净安装或安全升级 Rovin（保留 .yourradar）",
+        ))
         cmd.add_argument("--mode", choices=["server", "desktop"], default=_default_mode())
         cmd.add_argument("--install-dir", type=Path, default=_default_install_dir())
         cmd.add_argument("--data-dir", type=Path, default=_default_data_dir())
-        cmd.add_argument("--source", type=Path, help="本地干净源码目录")
-        cmd.add_argument("--archive", type=Path, help="本地源码/Release 归档包（.tar.gz/.zip）")
-        cmd.add_argument("--ref", help="固定 GitHub 仓库分支/标签/提交（如 main，无需 Release）")
-        cmd.add_argument("--version", help="固定 GitHub Release 标签（如 v1.6.2）或 latest")
-        cmd.add_argument("--repo", default=DEFAULT_GITHUB_REPO, help=f"固定 GitHub 仓库（默认 {DEFAULT_GITHUB_REPO}）")
-        cmd.add_argument("--sha256", help="期望的 SHA-256 哈希或 .sha256 文件路径")
-        cmd.add_argument("--cache-dir", type=Path, help="Release 归档缓存目录（可重复复用）")
-        cmd.add_argument("--backup-dir", type=Path, help="升级前自动数据备份目录")
-        cmd.add_argument("--python", dest="python_exe", help="指定 Python 3.11+ 解释器路径")
-        cmd.add_argument("--skip-build", action="store_true", help="跳过桌面端 npm ci && npm run build")
-        cmd.add_argument("--no-backup", action="store_true", help="跳过升级前自动备份")
-        cmd.add_argument("--keep-previous", action="store_true", default=None, help="保留上一版本以支持快速回滚")
+        cmd.add_argument("--source", type=Path, help=_text("Local source directory", "本地干净源码目录"))
+        cmd.add_argument("--archive", type=Path, help=_text(
+            "Local source or release archive (.tar.gz or .zip)",
+            "本地源码/Release 归档包（.tar.gz/.zip）",
+        ))
+        cmd.add_argument("--ref", help=_text(
+            "GitHub branch, tag or commit",
+            "固定 GitHub 仓库分支/标签/提交（如 main，无需 Release）",
+        ))
+        cmd.add_argument("--version", help=_text(
+            "GitHub release tag or latest",
+            "固定 GitHub Release 标签（如 v1.6.2）或 latest",
+        ))
+        cmd.add_argument("--repo", default=DEFAULT_GITHUB_REPO, help=_text(
+            f"GitHub repository (default {DEFAULT_GITHUB_REPO})",
+            f"固定 GitHub 仓库（默认 {DEFAULT_GITHUB_REPO}）",
+        ))
+        cmd.add_argument("--sha256", help=_text(
+            "Expected SHA-256 digest or checksum file",
+            "期望的 SHA-256 哈希或 .sha256 文件路径",
+        ))
+        cmd.add_argument("--cache-dir", type=Path, help=_text("Release archive cache", "Release 归档缓存目录（可重复复用）"))
+        cmd.add_argument("--backup-dir", type=Path, help=_text(
+            "Automatic pre-upgrade backup directory",
+            "升级前自动数据备份目录",
+        ))
+        cmd.add_argument("--python", dest="python_exe", help=_text("Python 3.11+ executable", "指定 Python 3.11+ 解释器路径"))
+        cmd.add_argument("--skip-build", action="store_true", help=_text(
+            "Skip npm ci && npm run build for desktop",
+            "跳过桌面端 npm ci && npm run build",
+        ))
+        cmd.add_argument("--no-backup", action="store_true", help=_text("Skip the pre-upgrade backup", "跳过升级前自动备份"))
+        cmd.add_argument("--keep-previous", action="store_true", default=None, help=_text(
+            "Keep previous version for rollback",
+            "保留上一版本以支持快速回滚",
+        ))
         cmd.add_argument("--no-keep-previous", action="store_false", dest="keep_previous")
-        cmd.add_argument("--allow-prerelease", action="store_true", help="允许安装 prerelease 版本")
-        cmd.add_argument("--dry-run", action="store_true", help="仅校验路径与前置依赖，不写入磁盘")
+        cmd.add_argument("--allow-prerelease", action="store_true", help=_text(
+            "Permit pre-releases",
+            "允许安装 prerelease 版本",
+        ))
+        cmd.add_argument("--dry-run", action="store_true", help=_text(
+            "Check paths and prerequisites without installing",
+            "仅校验路径与前置依赖，不写入磁盘",
+        ))
 
-    bk = sub.add_parser("backup", help="对 .yourradar 执行 SQLite 一致性快照备份")
+    bk = sub.add_parser("backup", help=_text(
+        "Back up .yourradar with consistent SQLite snapshots",
+        "对 .yourradar 执行 SQLite 一致性快照备份",
+    ))
     bk.add_argument("--data-dir", type=Path, default=_default_data_dir())
-    bk.add_argument("--output", type=Path, required=True, help="输出 .tar.gz 路径")
+    bk.add_argument("--output", type=Path, required=True, help=_text("Output .tar.gz", "输出 .tar.gz 路径"))
 
-    rs = sub.add_parser("restore", help="校验并恢复 .yourradar 备份")
-    rs.add_argument("--backup", type=Path, required=True, help="备份 .tar.gz 路径")
+    rs = sub.add_parser("restore", help=_text("Verify and restore a .yourradar backup", "校验并恢复 .yourradar 备份"))
+    rs.add_argument("--backup", type=Path, required=True, help=_text("Backup .tar.gz", "备份 .tar.gz 路径"))
     rs.add_argument("--data-dir", type=Path, default=_default_data_dir())
-    rs.add_argument("--sha256", help="期望的 SHA-256 哈希或 .sha256 文件")
-    rs.add_argument("--force", action="store_true", help="允许覆盖非空目标目录（旧目录自动另存为 .pre-restore-*）")
+    rs.add_argument("--sha256", help=_text("Expected SHA-256 digest or checksum file", "期望的 SHA-256 哈希或 .sha256 文件"))
+    rs.add_argument("--force", action="store_true", help=_text(
+        "Restore into a nonempty directory and keep the old one as .pre-restore-*",
+        "允许覆盖非空目标目录（旧目录自动另存为 .pre-restore-*）",
+    ))
 
-    rb = sub.add_parser("rollback", help="将安装目录回滚到上一版本（<install-dir>.previous）")
+    rb = sub.add_parser("rollback", help=_text(
+        "Restore the previous installation from <install-dir>.previous",
+        "将安装目录回滚到上一版本（<install-dir>.previous）",
+    ))
     rb.add_argument("--install-dir", type=Path, default=_default_install_dir())
     rb.add_argument("--data-dir", type=Path, default=_default_data_dir())
     rb.add_argument("--python", dest="python_exe")
@@ -1502,12 +1683,12 @@ def main(argv: list[str] | None = None) -> int:
             res = rollback_install(args.install_dir, args.data_dir, python_exe=args.python_exe)
             code = 0
         else:
-            raise DeployError(f"未知命令：{args.command}")
+            raise DeployError(_text(f"Unknown command {args.command}", f"未知命令：{args.command}"))
     except DeployError as exc:
         if args.as_json:
             print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
         else:
-            print(f"[Rovin Deploy] 错误：{exc}", file=sys.stderr)
+            print(_text(f"[Rovin Deploy] Error - {exc}", f"[Rovin Deploy] 错误：{exc}"), file=sys.stderr)
         return 1
 
     if args.as_json:

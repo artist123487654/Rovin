@@ -19,7 +19,7 @@ class MobileHomeScreen extends StatefulWidget {
     super.key,
     required this.themeMode,
     required this.onThemeModeChanged,
-    this.language = AppLanguage.zh,
+    this.language = AppLanguage.system,
     this.onLanguageChanged,
     this.controller,
     this.updateController,
@@ -79,6 +79,12 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
         unawaited(_updateController.checkForUpdates(manual: false));
       }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.interfaceLanguage = Localizations.localeOf(context).languageCode;
   }
 
   @override

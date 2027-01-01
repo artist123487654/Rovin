@@ -253,11 +253,11 @@ Current release: **v0.1.3 Beta** · Download from [GitHub Releases](https://gith
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      Run <code>Rovin-0.1.3-beta-windows-x64-setup.exe</code>. Bundles Python and Electron—no external runtime needed.
+      Run <code>Rovin-0.1.4-beta-windows-x64-setup.exe</code>. Bundles Python and Electron—no external runtime needed.
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      Install <code>Rovin-0.1.3-beta-universal.apk</code> and enter the hostname or IP of a direct host on your Tailscale account. QR invites and HTTPS with a token also work.
+      Install <code>Rovin-0.1.4-beta-universal.apk</code> and enter the hostname or IP of a direct host on your Tailscale account. QR invites and HTTPS with a token also work.
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>
@@ -268,10 +268,10 @@ Current release: **v0.1.3 Beta** · Download from [GitHub Releases](https://gith
 
 ### Your first edition
 
-For the English interface on Windows, click the gear icon and select **English** at the top of Settings.
+Windows and Android start in the device language, with English as the fallback. You can change it in Settings, or tap the globe on the Android connection screen. To get new screening results and scheduled research in English, check **Host content language** under **Models** on Windows or **Model Settings** on Android. This setting applies to everyone connected to that host.
 
 1. **Choose your models.** Set up a screening model and a research agent in Settings. Skip this if you only want to read the original articles.
-2. **Start collecting.** Under **Collection & Analysis**, enable **Automatic collection and screening**. Without a model, read the originals under **News Feed → All**. Set how often to fetch and analyze stories and how long to keep them.
+2. **Start collecting.** Under **Settings → Schedule → Collection & Analysis**, enable **Automatic collection and screening**. Without a model, read the originals under **News Feed → All**. Set how often to fetch and analyze stories and how long to keep them.
 3. **Tell Rovin what you’re working on.** Try this in chat and review the proposed changes.
 
 > I’m building an offline voice notes app. Add that project to About Me and put on-device speech recognition and Android battery use in my screening interests. Update the screening prompt to favor open-source projects with real device benchmarks and give paper abstracts lower priority.

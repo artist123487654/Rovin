@@ -22,6 +22,7 @@ class MobileApiClient {
   MobileApiClient({http.Client? httpClient}) : _injectedClient = httpClient;
 
   final http.Client? _injectedClient;
+  String acceptLanguage = 'en-US';
 
   http.Client? _pool;
   http.Client get transport => _injectedClient ?? (_pool ??= _createClient());
@@ -137,7 +138,8 @@ class MobileApiClient {
           http.Request(method, direct ? uri.replace(scheme: 'http') : uri)
             ..followRedirects = false
             ..maxRedirects = 0
-            ..headers['Accept'] = 'application/json';
+            ..headers['Accept'] = 'application/json'
+      ..headers['Accept-Language'] = acceptLanguage;
       if (direct) {
         request.headers['X-Rovin-Direct'] = '1';
         request.headers['Host'] = uri.authority;
@@ -395,9 +397,11 @@ class MobileApiClient {
     required String baseUrl,
     required String token,
     required int groupId,
+    String? target,
   }) async {
     final base = buildNewsDetailUri(baseUrl, groupId);
-    final uri = base.replace(path: '${base.path}/translate');
+    final uri = base.replace(path: '${base.path}/translate',
+      queryParameters: target == null ? null : {'target': target});
     final decoded = await _requestJson(
       uri,
       method: 'POST',

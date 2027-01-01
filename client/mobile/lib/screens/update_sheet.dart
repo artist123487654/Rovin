@@ -112,7 +112,7 @@ class _UpdateSheetContent extends StatelessWidget {
         final published = loc.releaseDate(info?.publishedAt ?? '');
         final releaseUrl = info?.effectiveReleaseUrl ?? githubReleasesPage;
         final downloadUrl = info?.effectiveDownloadUrl ?? releaseUrl;
-        final notes = info?.releaseNotes.trim() ?? '';
+        final notes = loc.releaseNotes(info?.releaseNotes ?? '');
 
         return SafeArea(
           top: false,

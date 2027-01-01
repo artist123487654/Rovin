@@ -68,7 +68,7 @@ Future<String?> chooseProvider(BuildContext context, String value) {
             ),
             const SizedBox(height: 6),
             Text(
-              tr(ctx, '只填入 API 地址，初筛和 Agent 模型由你选择。'),
+              tr(ctx, '按密钥所在区域选择 API 地址。预设地址可能只适用于中国区。'),
               style: TextStyle(color: p.muted, fontSize: 13),
             ),
             const SizedBox(height: 20),
@@ -149,13 +149,23 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
+  // Only suppress the unmodified starter templates, never user text.
+  String _editable(String text) {
+    final normalized = text.trim().replaceAll('\r\n', '\n');
+    if (normalized == '# 关于我\n\n这里记录我确认过的背景、偏好和正在关心的事情。' ||
+        normalized == '# About Me\n\nMy confirmed background, preferences and current interests.') {
+      return '';
+    }
+    return text;
+  }
+
   Future<void> read() async {
     try {
       final result = await widget.host.callHost('profile');
       if (!mounted) return;
       setState(() {
         original = result['text'] as String;
-        editor.text = original!;
+        editor.text = _editable(original!);
       });
     } catch (_) {
       if (mounted) setState(() => error = '无法读取 ME.md，请确认主机已连接并已更新。');
@@ -190,7 +200,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final loc = l10n(context);
-    final dirty = original != null && editor.text != original;
+    final dirty = original != null && editor.text != _editable(original!);
     return PopScope(
       canPop: !dirty && !saving,
       onPopInvokedWithResult: (didPop, _) async {

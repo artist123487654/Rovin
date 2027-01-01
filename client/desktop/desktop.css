@@ -341,6 +341,20 @@
   padding: 6px;
   position: relative;
 }
+.app .reader .reader-bar .choice > .trigger {
+  min-width: 0;
+  justify-content: center;
+}
+.app .reader .reader-bar .trigger > :not(:first-child) {
+  display: none;
+}
+.app .reader .reader-bar .pickMenu [role="option"] {
+  width: 100%;
+}
+.app .reader .reader-bar .choice-note {
+  max-width: 235px;
+  white-space: normal;
+}
 .app .reader .reader-bar button.reader-back {
   width: auto;
   white-space: nowrap;
@@ -699,6 +713,14 @@
 }
 .app .modal-card .dialogBody .roleCard {
   padding: 22px 12px;
+}
+.host-language {
+  margin-block: 16px;
+}
+.host-language .actions {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
 }
 .app .roleCard strong {
   font-size: 17px;

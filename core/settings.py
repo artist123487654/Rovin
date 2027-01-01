@@ -11,8 +11,14 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from core.tools.radar.messages import service_error
+
 ROOT = Path(__file__).resolve().parents[1]
-HOME = Path(os.environ.get("YOURRADAR_HOME", Path.home() / ".yourradar")).resolve()
+# Embedded host and its CLI wrappers must share the installer profile even
+# when launched from the Start menu with no inherited environment.
+_bundled = (ROOT / "launcher.py").is_file() and (ROOT / "python/pythonw.exe").is_file()
+_default_home = Path(os.environ["LOCALAPPDATA"]) / "Rovin/Data" if _bundled else Path.home() / ".yourradar"
+HOME = Path(os.environ.get("YOURRADAR_HOME", _default_home)).resolve()
 WORK = HOME / "workspace"
 LOCK = threading.RLock()
 ENGINES = ("opencode", "codex", "antigravity", "claude", "cursor", "api")
@@ -289,7 +295,7 @@ def save_config(payload):
         clear_key = payload.get("clearKey") is True
         if old["managed"]:
             if key or clear_key or new["endpoint"] != old["endpoint"]:
-                return {"error": "共享连接已由主机环境变量管理。"}
+                return service_error("managed_connection")
             disk_endpoint = raw_disk.get("endpoint", "")
             new["endpoint"] = endpoint_url(disk_endpoint) if isinstance(disk_endpoint, str) else ""
             if _is_windows() and isinstance(raw_disk.get("protected"), str) and raw_disk["protected"]:
@@ -298,9 +304,9 @@ def save_config(payload):
                 new["credential"] = raw_disk["credential"]
         else:
             if clear_key and key:
-                return {"error": "不能同时保存和移除密钥。"}
+                return service_error("key_conflict")
             if key and not new["endpoint"]:
-                return {"error": "请先填写 API 地址。"}
+                return service_error("endpoint_missing")
             new.update(_connection(new["endpoint"], key, clear_key, old["endpoint"], old["key"]))
         if "triageEndpoint" in payload:
             url = endpoint_url(payload["triageEndpoint"])
@@ -308,7 +314,7 @@ def save_config(payload):
                 raise ValueError()
             if old["triageManaged"]:
                 if url != old["triageEndpoint"] or payload.get("triageKey") or payload.get("clearTriageKey"):
-                    return {"error": "共享连接已由主机环境变量管理。"}
+                    return service_error("managed_connection")
             else:
                 new["screening"] = _connection(url, payload.get("triageKey"),
                     payload.get("clearTriageKey") is True, old["triageEndpoint"], old["triageKey"])
@@ -336,7 +342,7 @@ def models(payload):
         raise ValueError()
     key = provided_key or (saved["triageKey" if screen else "key"] if url == saved_url else "")
     if not url or not key:
-        return {"error": "请先填写 API 地址和密钥。"}
+        return service_error("credentials_missing")
     req = urllib.request.Request(url + "/models", headers={"Authorization": "Bearer " + key})
     with safe_open(req, timeout=12) as response:
         rows = json.loads(response.read(2_000_000))["data"]

@@ -1,9 +1,11 @@
 ﻿/* Main-process i18n and response validation. Never display raw parse errors. */
-let currentLocale = "zh-CN";
+let currentLocale = "en-US";
 
 const MAIN_DICT = {
   "zh-CN": {
     localHost: "本机",
+    attachmentPrompt: "请阅读附件，提炼重要信息。",
+    attachmentHeading: "附件（工作区相对路径，按资料读取）",
     httpFailed: "主机请求失败（HTTP {status}），请检查连接。",
     incompleteData: "主机返回的数据不完整，请检查地址及主机版本。",
     profileOpenFailed: "无法打开个人资料",
@@ -53,6 +55,8 @@ const MAIN_DICT = {
   },
   "en-US": {
     localHost: "This PC",
+    attachmentPrompt: "Read the attachments and summarize the key points.",
+    attachmentHeading: "Attachments (workspace-relative paths, read as reference material)",
     httpFailed: "Host request failed (HTTP {status}). Please check the connection.",
     incompleteData:
       "Host returned incomplete data. Please check the URL and host version.",
@@ -116,7 +120,7 @@ function setMainLocale(next) {
   const locales = Object.keys(MAIN_DICT);
   currentLocale = locales.find(id => id.toLowerCase() === lower)
     ?? locales.find(id => id.split("-")[0] === lower.split("-")[0])
-    ?? "zh-CN";
+    ?? "en-US";
   return currentLocale;
 }
 
@@ -125,13 +129,32 @@ function getMainLocale() {
 }
 
 function mt(key, vars) {
-  const table = MAIN_DICT[currentLocale] || MAIN_DICT["zh-CN"];
-  const raw = table[key] ?? MAIN_DICT["zh-CN"][key] ?? String(key);
+  const table = MAIN_DICT[currentLocale] || MAIN_DICT["en-US"];
+  const raw = table[key] ?? MAIN_DICT["en-US"][key] ?? String(key);
   if (!vars) return raw;
   return raw.replace(/\{([a-zA-Z0-9_]+)\}/g, (m, k) =>
     vars[k] === undefined ? m : String(vars[k]),
   );
 }
+
+// Compatibility for hosts predating Accept-Language support.
+const legacyErrors = new Map([
+  ["服务端未配置 初筛模型连接", "Configure a screening model on the host to translate articles."],
+  ["暂无可翻译的正文或摘要，请先拉取正文", "There is no article or summary to translate. Fetch the full text first."],
+  ["翻译未返回有效内容", "The translation was incomplete. Try again."],
+  ["请先在设置中选择 Agent 模型。", "Select an agent model in Settings first."],
+  ["请先设置研究与对话的 API 连接。", "Configure the research and chat API connection first."],
+  ["内容请控制在 64 KB 内。", "Keep the profile under 64 KB."],
+  ["这份资料已在别处修改，请先复制草稿，再重新打开。", "The profile changed elsewhere. Copy your draft and reopen the profile."],
+  ["请求已失效", "This request expired."],
+  ["会话不在最近删除中", "This chat is not in Recently Deleted."],
+  ["会话已删除，请先恢复", "Restore this chat first."],
+  ["名称应为 1 到 80 个字符", "Use a name between 1 and 80 characters."],
+  ["请先把其他会话设为主会话", "Choose another primary chat first."],
+  ["请先停止正在处理的会话", "Stop the active chat first."],
+  ["参数有误，请检查地址、模型与输入。", "Check the address, model and input."],
+  ["请求失败，请检查主机和服务商连接后重试。", "Check the host and provider connection, then try again."],
+]);
 
 function parseResponse(route, status, text) {
   let result;
@@ -150,7 +173,8 @@ function parseResponse(route, status, text) {
       if (result.error === "fetch_failed") throw Error("Could not extract the article. Try opening the original.");
     }
     const detail = result.message || result.error;
-    if (typeof detail === "string") throw Error(detail);
+    if (typeof detail === "string")
+      throw Error(currentLocale === "en-US" ? legacyErrors.get(detail) ?? detail : detail);
     throw invalid;
   }
   if (

@@ -106,7 +106,7 @@ class SettingsTab extends StatefulWidget {
     this.updateController,
     this.themeMode = AppThemeMode.paper,
     this.onThemeModeChanged,
-    this.language = AppLanguage.zh,
+    this.language = AppLanguage.system,
     this.onLanguageChanged,
   });
   final bool active, modelRoute;
@@ -265,6 +265,22 @@ class _SettingsState extends State<SettingsTab> {
     }
   }
 
+  Future<void> changeContentLanguage(String? language) async {
+    if (language == null || connectedUrl != c.config.baseUrl) return;
+    final currentHost = connectedUrl;
+    await run(() async {
+      final data = await c.callHost('language', {'contentLanguage': language});
+      if (!mounted || currentHost != c.config.baseUrl) return;
+      if (data['contentLanguage'] != language) throw '主机返回的设置不完整，请检查主机版本后重新加载。';
+      setState(() {
+        // A language change must not drop pending model edits or save their keys.
+        draft['contentLanguage'] = language;
+        draft['contentLanguageExplicit'] = true;
+      });
+      message = '已保存。新设置从下一轮生效。';
+    });
+  }
+
   Future<void> save() async {
     if (!draft.containsKey('triageHasKey')) throw '请先更新电脑端，再保存独立模型设置。';
     final data = await c.callHost('save', {
@@ -397,6 +413,7 @@ class _SettingsState extends State<SettingsTab> {
     try {
       final req = http.Request('POST', Uri.parse('${host.origin}/v1/pair'))
         ..followRedirects = false
+        ..headers['Accept-Language'] = c.acceptLanguage
         ..body = jsonEncode({'code': invite.fragment});
       final response = await http.Response.fromStream(
         await client.send(req).timeout(const Duration(seconds: 20)),
@@ -1048,6 +1065,30 @@ class _SettingsState extends State<SettingsTab> {
                                 roleRow(false),
                                 const SizedBox(height: 16),
                                 info(loc.text('两项可选不同服务商，也可以使用同一模型。')),
+                                if (draft['contentLanguage'] == 'zh' || draft['contentLanguage'] == 'en') ...[
+                                  const Divider(height: 24),
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(loc.text('主机内容语言')),
+                                    subtitle: Text(
+                                      Uri.tryParse(c.config.baseUrl)?.host ?? '',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: DropdownButton<String>(
+                                      value: draft['contentLanguage'],
+                                      onChanged: busy ? null : changeContentLanguage,
+                                      items: [
+                                        for (final language in AppLocalizations.languages)
+                                          DropdownMenuItem(value: language.language.key, child: Text(language.nativeName)),
+                                      ],
+                                    ),
+                                  ),
+                                  info(loc.text('适用于本主机的初筛、翻译和定时研究。选择后立即保存，对所有设备生效。')),
+                                ] else ...[
+                                  info(loc.text('升级主机后可设置内容语言。旧版主机仅支持翻译成中文。')),
+                                  const SizedBox(height: 12),
+                                ],
                               ],
                             ],
                           ),
@@ -3586,9 +3627,10 @@ class _ChatState extends State<ChatTab> {
                                         .toString();
                                     final status = (row['status'] ?? '')
                                         .toString();
-                                    final reply = (row['reply'] ?? '')
-                                        .toString()
-                                        .trim();
+                                    final reply = loc.systemReply(
+                                      (row['reply'] ?? '').toString().trim(),
+                                      row['activity'],
+                                    );
                                     final tools = _extractTools(
                                       row['activity'],
                                     );

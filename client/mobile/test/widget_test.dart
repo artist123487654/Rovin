@@ -1,3 +1,4 @@
+import 'package:yourradar/l10n/app_localizations.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -199,7 +200,7 @@ void main() {
   testWidgets('idle chat polls only while visible', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final reader = CountingReader();
-    await tester.pumpWidget(YourRadarApp(mobileController: reader));
+    await tester.pumpWidget(YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: reader));
     await tester.pump(const Duration(seconds: 4));
     expect(reader.histories, 0);
     await tester.tap(find.text('对话').last);
@@ -310,7 +311,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 620);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const YourRadarApp());
+    await tester.pumpWidget(const YourRadarApp(initialLanguage: AppLanguage.zh));
     await tester.pumpAndSettle();
     expect(find.text('欢迎使用 Rovin'), findsOneWidget);
     await tester.tap(find.text('连接主机'));
@@ -373,7 +374,7 @@ void main() {
         await tester.pumpWidget(
           RepaintBoundary(
             key: boundary,
-            child: YourRadarApp(mobileController: reader),
+            child: YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: reader),
           ),
         );
         await tester.pumpAndSettle();
@@ -459,7 +460,7 @@ void main() {
         await tester.pumpAndSettle();
         await capture('news-reader');
         expect(find.text('读取全文'), findsOneWidget);
-        expect(find.text('翻译'), findsOneWidget);
+        expect(find.text('翻译成中文'), findsOneWidget);
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('筛选'));

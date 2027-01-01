@@ -27,6 +27,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { control, Config, engines, message, scopeKey } from "./shared";
+import { contentLanguages, releaseSection } from "./contentLanguage";
 import { LOCALES, useI18n, type I18nKey } from "./i18n";
 import {
   buildModelsRequest,
@@ -113,6 +114,7 @@ export function Settings({
   onOpenRelease,
   close,
   saved,
+  languageChanged,
 }: AppearanceProps & {
   hosts: HostList;
   updateHosts: (s: HostList) => void;
@@ -130,9 +132,11 @@ export function Settings({
   initial: Config;
   close: () => void;
   saved: (c: Config) => void;
+  languageChanged: (c: Config) => void;
 }) {
   const { locale, isEn, setLocale, t, formatDate } = useI18n();
   const [form, set] = useState(initial);
+  const [languageError, setLanguageError] = useState("");
   const dirtyRef = useRef(false);
   const [busy, wait] = useState(false);
   const [errorState, setErrorState] = useState<ErrorState>(null);
@@ -588,6 +592,9 @@ export function Settings({
           }
         />
       </label>
+      {roleProvider && ["qwen", "doubao", "hunyuan", "kimi", "glm", "siliconflow"].includes(roleProvider[0]) && (
+        <small>{t("settings.api.region")}</small>
+      )}
       <label>
         <span className="key-heading" style={{ flexWrap: "wrap" }}>
           {t("settings.api.keyLabel")}
@@ -1246,6 +1253,35 @@ export function Settings({
               <>
                 <h3>{t("settings.models.title")}</h3>
                 <small>{t("settings.models.subtitle")}</small>
+                <div className="host-language">
+                  <div className="actions">
+                    <strong>{t("settings.content.title")}</strong>
+                    <span className="grow" />
+                    {initial.contentLanguage && contentLanguages.map((language) => (
+                      <button type="button" key={language}
+                        disabled={busy || !online}
+                        aria-pressed={initial.contentLanguage === language}
+                        className={initial.contentLanguage === language ? "active" : ""}
+                        onClick={async () => {
+                          if (language === initial.contentLanguage && initial.contentLanguageExplicit) return;
+                          setLanguageError("");
+                          wait(true);
+                          try {
+                            const next = await control("language", { contentLanguage: language });
+                            if (next.contentLanguage !== language) throw Error(t("settings.content.legacy"));
+                            languageChanged(next);
+                          } catch (e) {
+                            setLanguageError(message(e));
+                          } finally {
+                            wait(false);
+                          }
+                        }}
+                      >{t(language === "zh" ? "settings.content.zh" : "settings.content.en")}</button>
+                    ))}
+                  </div>
+                  <small>{t(initial.contentLanguage ? "settings.content.hint" : "settings.content.legacy")}</small>
+                  {languageError && <p className="issue" role="alert">{languageError}</p>}
+                </div>
                 <div className="roleList">
                   {(["agent", "triage"] as const).map((k) => {
                     const kApi = getRoleApiState(form, initial, k);
@@ -1365,7 +1401,7 @@ export function Settings({
                         )}
                       </div>
                       {updateInfo.releaseNotes && (() => {
-                        const rawNotes = updateInfo.releaseNotes
+                        const rawNotes = releaseSection(updateInfo.releaseNotes, isEn)
                           .replace(/^#{1,6}\s+/gm, "")
                           .trim();
                         const cleaned =
@@ -1425,7 +1461,7 @@ export function Settings({
                 <div className="cadence-note">
                   {t("update.sourcePolicyPrefix")}
                   <code>github.com/artist123487654/Rovin</code>
-                  {t("update.sourcePolicySuffix")}
+                  {t(window.radar.installed ? "update.installedPolicy" : "update.sourcePolicySuffix")}
                 </div>
               </div>
             )}

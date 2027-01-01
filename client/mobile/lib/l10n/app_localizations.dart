@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +7,7 @@ import '../theme.dart';
 import 'en.dart';
 
 /// Persisted interface language preference.
-/// Defaults to [AppLanguage.zh] so existing Chinese users and tests stay unchanged.
+/// Fresh installs follow the device. Explicit preferences survive an upgrade.
 /// Adding a 3rd language requires:
 /// 1. Adding its catalog file under `lib/l10n/<lang>.dart`
 /// 2. Adding its enum value here and registering a [LanguageSpec] in [AppLocalizations.languages].
@@ -29,7 +28,7 @@ enum AppLanguage {
         return lang;
       }
     }
-    return AppLanguage.zh;
+    return AppLanguage.system;
   }
 }
 
@@ -84,7 +83,7 @@ class AppLocalizations {
     for (final spec in languages) {
       if (spec.locale.languageCode == norm) return spec;
     }
-    return languages.first;
+    return languages.firstWhere((item) => item.language == AppLanguage.en);
   }
 
   static String nativeNameForLocale(Locale locale) =>
@@ -98,18 +97,18 @@ class AppLocalizations {
     Locale? platformLocale,
   ]) {
     if (preference == AppLanguage.system) {
-      final sys = platformLocale ?? PlatformDispatcher.instance.locale;
+      final sys = platformLocale ?? WidgetsBinding.instance.platformDispatcher.locale;
       return _specForCode(sys.languageCode).locale;
     }
     for (final spec in languages) {
       if (spec.language == preference) return spec.locale;
     }
-    return languages.first.locale;
+    return _specForCode('en').locale;
   }
 
   static AppLocalizations of(BuildContext context) =>
       Localizations.of<AppLocalizations>(context, AppLocalizations) ??
-      const AppLocalizations(Locale('zh'));
+      AppLocalizations(resolveLocale(AppLanguage.system));
 
   Map<String, String>? get _catalog =>
       _specForCode(locale.languageCode).catalog;
@@ -154,6 +153,9 @@ class AppLocalizations {
     if (catalog == null) return value;
     if (catalog.containsKey(trimmed)) return catalog[trimmed]!;
 
+    if (trimmed.startsWith('连接失败：')) {
+      return text('连接失败：{0}', [trimmed.substring('连接失败：'.length)]);
+    }
     final redirectMissing = RegExp(r'^服务返回跳转但缺少目标地址（HTTP (\d+)）$')
         .firstMatch(trimmed);
     if (redirectMissing != null) {
@@ -198,6 +200,55 @@ class AppLocalizations {
     return value;
   }
 
+  /// Only select a section if both supported headings are present.
+  /// Older, single-language release notes are displayed verbatim.
+  String releaseNotes(String body) {
+    final parts = RegExp(r'^##[ \t]+(English|简体中文)[ \t]*\r?$', multiLine: true)
+        .allMatches(body).toList();
+    if (parts.length != 2 || parts.first[1] == parts.last[1]) return body.trim();
+    final heading = locale.languageCode == 'zh' ? '简体中文' : 'English';
+    if (parts.first[1] == heading) {
+      return body.substring(parts.first.end, parts.last.start).trim();
+    }
+    return body.substring(parts.last.end).trim();
+  }
+
+  /// Localize only system-owned suffixes. Never translate arbitrary agent text.
+  String systemReply(String raw, Object? activity) {
+    final notes = activity is Map ? activity['systemNotes'] : null;
+    if (notes is! List || notes.isEmpty) {
+      // Older hosts returned these notices as a standalone reply.
+      for (final legacy in _systemMessages.values) {
+        if (raw == legacy) return text(legacy);
+      }
+      return raw;
+    }
+    var prefix = raw;
+    final localized = <String>[];
+    for (final note in notes.reversed) {
+      if (note is! Map || note['text'] is! String) return raw;
+      final suffix = note['text'] as String;
+      if (suffix.isEmpty || !prefix.endsWith(suffix)) return raw;
+      prefix = prefix.substring(0, prefix.length - suffix.length).trimRight();
+      final key = _systemMessages[note['code']];
+      localized.add(key == null ? suffix : text(key));
+    }
+    return [if (prefix.isNotEmpty) prefix, ...localized.reversed].join('\n');
+  }
+
+  static const _systemMessages = {
+    'approval_timeout': '审批已超时，操作未执行。请重新发送请求并在两分钟内审批。',
+    'approval_denied': '已拒绝本次操作。如需执行，请重新发送请求。',
+    'approval_disabled': '命令审批已关闭。请选择「逐次询问」后重新发送请求。',
+    'blocked': '本次需要额外授权的操作已拒绝。',
+    'cancelled': '已停止',
+    'interrupted': '任务因进程异常中断，未自动重放；请先核实已执行副作用后再决定是否重试。',
+    'no_findings': '本轮没有新发现。',
+    'tool_failure': '工具执行失败，自动唤醒未返回最终答复。',
+    'no_reply': '自动唤醒未返回最终答复。',
+    'harness_incomplete': 'Harness 未完成请求，检查 Node 24 和原生 CLI。',
+  };
+
   String _formatIntlDate(
     DateTime dt,
     DateFormat Function(String localeTag) build,
@@ -225,7 +276,7 @@ class AppLocalizations {
     return _formatIntlDate(dt, DateFormat.MMMEd, ymd);
   }
 
-  /// Localized relative timestamp matching Beijing time fallback.
+  /// Article timestamps follow the device. Edition dates stay in UTC+8.
   String relativeIso(String iso, {DateTime? now}) {
     final parsed = DateTime.tryParse(iso.trim());
     if (parsed == null) return '';
@@ -237,23 +288,23 @@ class AppLocalizations {
     if (diff.inHours < 24) return plural('{0} 小时前', diff.inHours);
     if (diff.inDays == 1) return text('昨天');
     if (diff.inDays < 7) return plural('{0} 天前', diff.inDays);
-    final bj = target.add(const Duration(hours: 8));
-    if (locale.languageCode == 'zh') return '${bj.month}/${bj.day}';
-    return _formatIntlDate(bj, DateFormat.MMMd, '${bj.month}/${bj.day}');
+    final local = target.toLocal();
+    if (locale.languageCode == 'zh') return '${local.month}/${local.day}';
+    return _formatIntlDate(local, DateFormat.MMMd, '${local.month}/${local.day}');
   }
 
-  /// Localized Beijing datetime (`2026-12-27 09:30` / `Dec 27, 2026, 09:30`).
-  String beijingDateTime(String iso) {
+  /// Device-local datetime (`2026-12-27 09:30` / `Dec 27, 2026, 09:30`).
+  String articleDateTime(String iso) {
     final parsed = DateTime.tryParse(iso.trim());
     if (parsed == null) return iso.trim();
-    final bj = parsed.toUtc().add(const Duration(hours: 8));
-    final mm = bj.month.toString().padLeft(2, '0');
-    final dd = bj.day.toString().padLeft(2, '0');
-    final hh = bj.hour.toString().padLeft(2, '0');
-    final mi = bj.minute.toString().padLeft(2, '0');
-    final isoFmt = '${bj.year}-$mm-$dd $hh:$mi';
+    final local = parsed.toLocal();
+    final mm = local.month.toString().padLeft(2, '0');
+    final dd = local.day.toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mi = local.minute.toString().padLeft(2, '0');
+    final isoFmt = '${local.year}-$mm-$dd $hh:$mi';
     if (locale.languageCode == 'zh') return isoFmt;
-    final dayPart = _formatIntlDate(bj, DateFormat.yMMMd, '${bj.year}-$mm-$dd');
+    final dayPart = _formatIntlDate(local, DateFormat.yMMMd, '${local.year}-$mm-$dd');
     return '$dayPart, $hh:$mi';
   }
 

@@ -42,7 +42,8 @@ import {
   summarizeUsage,
   type TurnUsage,
 } from "./usageFormat";
-import { useI18n, type I18nKey } from "./i18n";
+import { localReply, splitAttachments, type SystemNote } from "./systemNotes";
+import { t as translate, useI18n, type I18nKey } from "./i18n";
 
 const APPROVAL_TITLE_KEYS: Record<string, I18nKey> = {
   请求本轮权限: "chat.approval.title.permissions",
@@ -114,6 +115,7 @@ interface Turn {
   prompt: string;
   reply: string;
   activity?: {
+    systemNotes?: SystemNote[];
     started: number;
     retry?: { count: number; http?: string };
     elapsed?: number;
@@ -174,6 +176,7 @@ function CopyMessage({
 function Reply({ row, profile }: { row: Turn; profile: () => void }) {
   const { t, locale, isEn, formatNumber } = useI18n();
   const a = row.activity;
+  const model = a?.model === NATIVE_DEFAULT_MODEL ? t("settings.models.nativeDefault") : a?.model;
   const tools = Object.values(a?.tools || {});
   const usageInfo = summarizeUsage(a?.usage);
   const usageTip =
@@ -194,9 +197,9 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
     row.status !== "running"
       ? formatTurnTime(a?.started, a?.elapsed, locale)
       : null;
-  const [prompt, files] = row.prompt.split(
-    "\n\n附件（工作区相对路径，按资料读取）\n",
-  );
+  const [prompt, files] = splitAttachments(row.prompt);
+  const reply = localReply(row.reply || "", a?.systemNotes,
+    (key, language) => translate(key, undefined, language ?? locale));
   const lines = prompt.split("\n");
   const statusLabels: Record<string, string> = {
     queued: t("chat.status.queued"),
@@ -229,7 +232,7 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
                 </span>
               );
             })}
-            {files?.split("\n").map((f) => (
+            {files?.split("\n").filter(Boolean).map((f) => (
               <small key={f}>
                 <Paperclip />
                 {f.split("/").at(-1)?.replace(/^\d+-/, "")}
@@ -283,13 +286,13 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
       {row.status === "interrupted" && !row.reply?.trim() ? (
         <p className="turn-note">{t("chat.turn.interruptedNote")}</p>
       ) : (
-        <Markdown text={row.reply} />
+        <Markdown text={reply} />
       )}
       {(a?.model || usageInfo || a?.elapsed || turnTime || row.reply) && (
         <div className="reply-meta">
           {a?.model && (
-            <span className="turn-model" title={a.model}>
-              {a.model}
+            <span className="turn-model" title={model}>
+              {model}
             </span>
           )}
           {usageInfo && usageInfo.total > 0 && usageTip && (
@@ -315,7 +318,7 @@ function Reply({ row, profile }: { row: Turn; profile: () => void }) {
               {turnTime.short}
             </time>
           )}
-          {row.reply && <CopyMessage text={row.reply} />}
+          {row.reply && <CopyMessage text={reply} />}
         </div>
       )}
     </section>
@@ -790,12 +793,12 @@ export function StudioPanel({
             anchors={rows
               .filter((r) => r.source === "user")
               .map((r) => {
-                const lines = r.prompt.split("\n").filter(Boolean);
+                const lines = splitAttachments(r.prompt)[0].split("\n").filter(Boolean);
                 return {
                   id: r.id,
                   prompt: (
                     lines.find(
-                      (l) => l === citationTitle(l) && !l.startsWith("附件（"),
+                      (l) => l === citationTitle(l),
                     ) ||
                     citationTitle(lines[0] || t("chat.attachment.fallback"))
                   ).slice(0, 180),

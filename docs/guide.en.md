@@ -4,14 +4,22 @@
 
 Fresh installs keep automatic collection paused by default. Enable each layer whenever you are ready:
 
+### Language and region
+
+- Device language controls menus and alerts. On Android, tap the globe on the connection screen to change it before pairing. On Windows, open Settings with the gear icon.
+- Open **Settings → Models → Host content language** on Windows or **Settings → Model Settings** on Android. Choose English or Simplified Chinese for new screening results, scheduled research and the default article translation. Check the host name first. Changes apply across devices. Chat follows the language of your question unless you ask otherwise.
+- For a new headless host, set `ROVIN_CONTENT_LANGUAGE=en` or `zh` before the first initialization. Existing installations keep Chinese until changed explicitly. Update the host to 0.1.4 or later to use this setting. Custom prompts and old briefings stay as written.
+- Use the translation control on an article to request a translation with the screening model. Changing the interface does not start a paid task. Older translations without a verifiable source may require a manual retry.
+- Starter feeds include multiple languages. Choose sources to suit your interests. Check the API region against your key, especially for Qwen. Use a custom endpoint if needed. Daily editions use UTC+8.
+
 ---
 
 ## 1. Four-Step Setup
 
 1. **Read originals only ($0)**
-   - Ships with 20 starter public feeds. Open **Settings → Collection & Analysis** and turn on **Automatic collection and screening** (with no screening model set, it only fetches originals). Browse in **News Feed → All**.
+   - Ships with 20 starter public feeds. Open **Settings → Schedule → Collection & Analysis** and turn on **Automatic collection and screening** (with no screening model set, it only fetches originals). Browse in **News Feed → All**.
 2. **Enable AI screening & translation**
-   - In **Settings → Models / API**, enter your screening model's Base URL, model name, and API key (Qwen Flash or DeepSeek Flash recommended).
+   - In **Settings → Models**, enter your screening model's Base URL, model name, and API key (Qwen Flash or DeepSeek Flash recommended).
    - Add a short **screening interest summary** (`screening-profile.md`, kept separate from private notes).
 3. **Connect a Research Agent & *About Me***
    - In **Settings → Models**, select a logged-in local CLI (**Codex / Claude Code / Cursor Agent**) or configure an API key via **OpenCode**.
@@ -70,7 +78,7 @@ radar import --source custom-demo --name "Local Feed" --file items.json --json
 ## 3. Automation & Scheduled Follow-ups
 
 Rovin runs two kinds of background automation:
-- **News automation (Fetch → Screen → Deep Research)**: Controlled in **Settings → Collection & Analysis**, supporting candidate-triggered or fixed-interval research (system schedule `id=-1`).
+- **News automation (Fetch → Screen → Deep Research)**: Controlled in **Settings → Schedule → Collection & Analysis**, supporting candidate-triggered or fixed-interval research (system schedule `id=-1`).
 - **Standalone follow-ups**: Ask the agent in chat (e.g., *"Check this again in 3 days"*). Standalone schedules continue running even when news automation is paused.
 
 Monitor token usage and inspect or stop active runs anytime in **Activity**.

@@ -2,6 +2,12 @@
 
 > [简体中文](changelog.md)
 
+## Rovin 0.1.4 Beta
+
+- Choose English or Simplified Chinese per host for screening and scheduled research. Each device keeps its own interface language.
+- Article translations now follow the requested language, article and text revision. Incomplete translations can be retried.
+- Updated installation, pairing, permissions and upgrade guidance. Upgrade the host and clients together for all language controls.
+
 ## Rovin 0.1.3 Beta
 
 - New feeds start with the last 24 hours of published stories plus up to 60 distinct undated items in feed order.

@@ -10,12 +10,15 @@ import 'package:yourradar/l10n/app_localizations.dart';
 import 'package:yourradar/main.dart';
 import 'package:yourradar/models/mobile_models.dart';
 import 'package:yourradar/services/mobile_controller.dart';
+import 'package:yourradar/services/mobile_api_client.dart';
 import 'package:yourradar/services/update_service.dart';
 
 class _BilingualFixtureController extends MobileController {
   _BilingualFixtureController()
     : super(clock: () => DateTime.utc(2026, 12, 27));
 
+  String hostLanguage = 'en';
+  int languageWrites = 0;
   final List<Map<String, dynamic>> chatTurns = [
     {
       'id': 1,
@@ -238,7 +241,12 @@ class _BilingualFixtureController extends MobileController {
     String action, [
     Map<String, dynamic> data = const {},
   ]) async => switch (action) {
+    'language' => {
+      'contentLanguage': hostLanguage = data['contentLanguage'],
+      'write': ++languageWrites,
+    },
     'config' => {
+      'contentLanguage': hostLanguage,
       'agent': '',
       'triage': '',
       'endpoint': '',
@@ -333,14 +341,14 @@ void main() {
       );
       expect(
         AppLocalizations.resolveLocale(AppLanguage.system, const Locale('ja')),
-        const Locale('zh'),
+        const Locale('en'),
       );
 
       // Dates
       expect(zh.shortDate('2026-12-27'), '12月27日   星期日');
       expect(en.shortDate('2026-12-27'), 'Sun, Dec 27');
-      expect(zh.beijingDateTime('2026-12-27T01:30:00Z'), '2026-12-27 09:30');
-      expect(en.beijingDateTime('2026-12-27T01:30:00Z'), 'Dec 27, 2026, 09:30');
+      expect(zh.articleDateTime('2026-12-27T09:30:00'), '2026-12-27 09:30');
+      expect(en.articleDateTime('2026-12-27T09:30:00'), 'Dec 27, 2026, 09:30');
 
       // Relative time & plurals
       final ref = DateTime.utc(2026, 12, 27, 12, 0, 0);
@@ -382,7 +390,7 @@ void main() {
       final updates = _updateControllerWithRelease();
 
       await tester.pumpWidget(
-        YourRadarApp(mobileController: controller, updateController: updates),
+        YourRadarApp(initialLanguage: AppLanguage.zh, mobileController: controller, updateController: updates),
       );
       await tester.pumpAndSettle();
 
@@ -515,9 +523,11 @@ void main() {
       expect(find.text('Urgent'), findsWidgets);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('这是一条保留原样的中文新闻标题'));
+      expect(find.text('这是一条保留原样的中文新闻标题'), findsNothing);
+      await tester.tap(find.text('Original English Article Title'));
       await tester.pumpAndSettle();
-      expect(find.text('Bilingual'), findsOneWidget);
+      expect(find.text('Bilingual'), findsNothing);
+      expect(find.text('原始中文译文段落保持不变。'), findsNothing);
       await tester.drag(find.byType(ListView).last, const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(find.text('RSS Summary'), findsOneWidget);
@@ -598,6 +608,20 @@ void main() {
       await tester.tap(find.text('Model Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Model Settings'), findsOneWidget);
+      expect(find.text('Host content language'), findsOneWidget);
+      expect(controller.languageWrites, 0);
+      await tester.ensureVisible(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('简体中文').last);
+      await tester.pumpAndSettle();
+      expect(controller.hostLanguage, 'zh');
+      expect(controller.languageWrites, 1);
+      expect(find.text('Host content language'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.ensureVisible(find.text('Screening / translation model'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Screening / translation model'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choose provider'));
@@ -630,11 +654,61 @@ void main() {
     },
   );
 
+  testWidgets('fresh install follows platform changes without modifying the host', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final device = tester.binding.platformDispatcher;
+    addTearDown(device.clearLocaleTestValue);
+    device.localeTestValue = const Locale('en', 'US');
+    expect(AppLanguage.fromKey(null), AppLanguage.system);
+    await tester.pumpWidget(const YourRadarApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Rovin'), findsOneWidget);
+    device.localeTestValue = const Locale('zh', 'CN');
+    await tester.pumpAndSettle();
+    expect(find.text('欢迎使用 Rovin'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('host language and cached translations stay separate from UI language', () async {
+    final client = MobileApiClient(httpClient: MockClient((request) async {
+      expect(request.headers['Accept-Language'], 'en-US');
+      expect(request.url.queryParameters['target'], 'en');
+      return http.Response.bytes(utf8.encode(jsonEncode({
+        'id': 4, 'title': 'Nouvelles', 'title_zh': '新闻',
+        'title_en': 'News', 'content_language': 'en',
+        'content_en': 'Released today', 'content_zh': '今天发布',
+      })), 200);
+    }));
+    addTearDown(client.close);
+    final article = await client.translateNews(
+      baseUrl: 'https://example.org', token: 'fixture', groupId: 4, target: 'en',
+    );
+    expect(article.headline('zh'), 'News');
+    expect(article.translationFor('en'), 'Released today');
+    expect(article.translationFor('zh'), '今天发布');
+    final legacy = MobileNewsListItem.fromJson({'title': 'News', 'title_zh': '新闻'});
+    expect(legacy.headline('en'), 'News');
+    expect(legacy.headline('zh'), '新闻');
+    const en = AppLocalizations(Locale('en'));
+    const zh = AppLocalizations(Locale('zh'));
+    const notes = '## English\r\nFixed.\r\n## 简体中文\r\n已修复。';
+    expect(en.releaseNotes(notes), 'Fixed.');
+    expect(zh.releaseNotes(notes), '已修复。');
+    expect(en.message('未能识别二维码，请对准二维码重新拍摄'), contains('QR code'));
+    expect(en.message('连接失败：Offline'), 'Connection failed: Offline');
+    const original = '原始模型回答';
+    const timeout = '审批超时';
+    final activity = {'systemNotes': [{'text': timeout, 'code': 'approval_timeout'}]};
+    expect(en.systemReply(original, activity), original);
+    expect(en.systemReply('$original\n$timeout', activity), startsWith('$original\nApproval expired.'));
+    expect(en.systemReply('本次需要额外授权的操作已拒绝。', null), contains('denied'));
+  });
+
   testWidgets('disconnected settings also exposes Language switcher', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const YourRadarApp());
+    await tester.pumpWidget(const YourRadarApp(initialLanguage: AppLanguage.zh));
     await tester.pumpAndSettle();
 
     expect(find.text('欢迎使用 Rovin'), findsOneWidget);

@@ -252,11 +252,11 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      下载 <code>Rovin-0.1.3-beta-windows-x64-setup.exe</code> 双击安装。内置 Python 与运行环境，无需额外依赖。
+      下载 <code>Rovin-0.1.4-beta-windows-x64-setup.exe</code> 双击安装。内置 Python 与运行环境，无需额外依赖。
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      下载 <code>Rovin-0.1.3-beta-universal.apk</code> 安装。同一 Tailscale 账号下，输入已开启直连的主机名或 IP 即可。也可以扫码或使用 HTTPS 地址和令牌。
+      下载 <code>Rovin-0.1.4-beta-universal.apk</code> 安装。同一 Tailscale 账号下，输入已开启直连的主机名或 IP 即可。也可以扫码或使用 HTTPS 地址和令牌。
     </td>
     <td width="33%" valign="top">
       <strong>Linux 主机</strong><br>
@@ -266,6 +266,8 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
 </table>
 
 ### 第一次使用
+
+界面语言跟随设备，可在设置里更改。初筛和定时研究使用主机的内容语言，可在桌面端「设置 → 模型」或手机「模型设置」里选择。连接同一台主机的设备共享这个设置，旧主机升级后仍用中文。
 
 1. **配置模型**。在设置里选好初筛模型和研究 Agent。只读原文可以跳过这一步。
 2. **打开自动采集**。在「采集与分析」开启「自动采集与初筛」，设好采集频率、分析间隔和保留天数。

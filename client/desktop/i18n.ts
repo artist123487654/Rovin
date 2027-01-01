@@ -9,7 +9,7 @@ export const LOCALES = [
 ] as const;
 
 export type Locale = (typeof LOCALES)[number]["locale"];
-export const DEFAULT_LOCALE: Locale = LOCALES[0].locale;
+export const DEFAULT_LOCALE: Locale = "en-US";
 export const LOCALE_STORAGE_KEY = "rovin.locale";
 
 const zhDict = {
@@ -59,7 +59,7 @@ function readInitialLocale(): Locale {
   } catch {
     // ignore storage access errors
   }
-  return DEFAULT_LOCALE;
+  return normalizeLocale(typeof navigator === "undefined" ? null : navigator.language);
 }
 
 let currentLocale: Locale = readInitialLocale();

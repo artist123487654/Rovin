@@ -651,12 +651,32 @@ class MobileNewsSourceOption {
       );
 }
 
+/// Old hosts do not advertise a content language. Prefer the original title
+/// on English devices in that case.
+mixin NewsTitles {
+  String get title;
+  String get titleZh;
+  String get titleEn;
+  String get contentLanguage;
+
+  String headline(String deviceLanguage) {
+    final translated = switch (contentLanguage.isEmpty ? deviceLanguage : contentLanguage) {
+      'en' => titleEn,
+      'zh' => titleZh,
+      _ => '',
+    };
+    return translated.trim().isEmpty ? title : translated.trim();
+  }
+}
+
 @immutable
-class MobileNewsListItem {
+class MobileNewsListItem with NewsTitles {
   const MobileNewsListItem({
     required this.id,
     required this.title,
     required this.titleZh,
+    this.titleEn = '',
+    this.contentLanguage = '',
     required this.sourceId,
     required this.sourceName,
     required this.sourceCount,
@@ -668,8 +688,14 @@ class MobileNewsListItem {
   });
 
   final int id;
+  @override
   final String title;
+  @override
   final String titleZh;
+  @override
+  final String titleEn;
+  @override
+  final String contentLanguage;
   final String sourceId;
   final String sourceName;
   final int sourceCount;
@@ -678,8 +704,6 @@ class MobileNewsListItem {
   final bool selected;
   final String summary;
   final NewsPriority? priority;
-
-  String get displayTitle => titleZh.trim().isNotEmpty ? titleZh.trim() : title;
 
   String get sourceLabel {
     final base = sourceName.isNotEmpty ? sourceName : category;
@@ -693,6 +717,8 @@ class MobileNewsListItem {
         id: _readInt(json['id']),
         title: _readString(json['title']).trim(),
         titleZh: _readString(json['title_zh']).trim(),
+        titleEn: _readString(json['title_en']).trim(),
+        contentLanguage: _readString(json['content_language']).trim(),
         sourceId: _readString(json['source_id']).trim(),
         sourceName: _readString(json['source_name']).trim(),
         sourceCount: _readInt(json['source_count']),
@@ -751,6 +777,8 @@ class MobileNewsPage {
           'id': i.id,
           'title': i.title,
           'title_zh': i.titleZh,
+          'title_en': i.titleEn,
+          'content_language': i.contentLanguage,
           'summary': i.summary,
           'source_id': i.sourceId,
           'source_name': i.sourceName,
@@ -818,11 +846,13 @@ class MobileNewsDetailSource {
 }
 
 @immutable
-class MobileNewsDetail {
+class MobileNewsDetail with NewsTitles {
   const MobileNewsDetail({
     required this.id,
     required this.title,
     required this.titleZh,
+    this.titleEn = '',
+    this.contentLanguage = '',
     required this.category,
     required this.publishedAt,
     required this.firstSeenAt,
@@ -832,6 +862,7 @@ class MobileNewsDetail {
     required this.summary,
     required this.content,
     this.contentZh = '',
+    this.contentEn = '',
     required this.selected,
     required this.selectedWhy,
     this.priority,
@@ -839,8 +870,14 @@ class MobileNewsDetail {
   });
 
   final int id;
+  @override
   final String title;
+  @override
   final String titleZh;
+  @override
+  final String titleEn;
+  @override
+  final String contentLanguage;
   final String category;
   final String publishedAt;
   final String firstSeenAt;
@@ -850,22 +887,25 @@ class MobileNewsDetail {
   final String summary;
   final String content;
   final String contentZh;
+  final String contentEn;
   final bool selected;
   final String selectedWhy;
   final NewsPriority? priority;
   final List<MobileNewsDetailSource> sources;
 
-  String get displayTitle => titleZh.trim().isNotEmpty ? titleZh.trim() : title;
-
-  bool get hasTranslation =>
-      titleZh.trim().isNotEmpty &&
-      titleZh.trim().toLowerCase() != title.trim().toLowerCase();
+  String translationFor(String target) => switch (target) {
+    'en' => contentEn,
+    'zh' => contentZh,
+    _ => '',
+  };
 
   factory MobileNewsDetail.fromJson(Map<String, dynamic> json) =>
       MobileNewsDetail(
         id: _readInt(json['id']),
         title: _readString(json['title']).trim(),
         titleZh: _readString(json['title_zh']).trim(),
+        titleEn: _readString(json['title_en']).trim(),
+        contentLanguage: _readString(json['content_language']).trim(),
         category: _readString(json['category']).trim(),
         publishedAt: _readString(json['published_at']).trim(),
         firstSeenAt: _readString(json['first_seen_at']).trim(),
@@ -875,6 +915,7 @@ class MobileNewsDetail {
         summary: _readString(json['summary']).trim(),
         content: _readString(json['content']).trim(),
         contentZh: _readString(json['content_zh']).trim(),
+        contentEn: _readString(json['content_en']).trim(),
         selected: json['selected'] == true,
         selectedWhy: _readString(json['selected_why']).trim(),
         priority: NewsPriority.tryParse(_readString(json['priority'])),
@@ -959,8 +1000,8 @@ class ChatThreadEntry {
     if (thread == mainId && !named && mainId == 'main') return mainLabel;
     if (named && title.trim().isNotEmpty) return title.trim();
     final cleaned = title
-        .replaceFirst(RegExp(r'^\[(?:新闻 #|机会 )\d+ · '), '')
-        .split(RegExp(r'，可用 radar read |\n\n附件'))
+        .replaceFirst(RegExp(r'^\[(?:新闻 #|机会 |News #|Opportunity #?)\d+ · '), '')
+        .split(RegExp(r'，可用 radar read |, use radar read |\n\n(?:附件|Attachments \()'))
         .first
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();

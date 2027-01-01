@@ -33,10 +33,11 @@ type Props = {
 };
 function label(tEntry: Entry, fallback: string) {
   if (tEntry.named) return tEntry.title;
+  if (["新会话", "New conversation"].includes(tEntry.title)) return fallback;
   return (
     tEntry.title
-      .replace(/^\[(?:新闻 #|机会 )\d+ · /, "")
-      .split(/，可用 radar read |\n\n附件/)[0]
+      .replace(/^\[(?:新闻 #|机会 |News #|Story #|Opportunity )\d+ · /, "")
+      .split(/，可用 radar read |, use radar read |\n\n(?:附件|Attachments )/)[0]
       .replace(/\s+/g, " ")
       .trim() || fallback
   );

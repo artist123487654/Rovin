@@ -48,3 +48,9 @@ UI language is a per-device preference and only translates interface chrome (nev
 ## Release Checklist
 
 Align semantic versions across desktop `package.json`, mobile `pubspec.yaml`, and Git tags. Increment Android `versionCode` and reuse the release signing key. Verify backup, upgrade, and restore before publishing a GitHub Release. Never commit host data, tokens, certificates, or signing keys.
+
+### Content language and upgrades
+
+`core/language.py` persists `LANGUAGE.json` per host. The authenticated `control/language` action updates this preference independently of device settings. Requests can specify `Accept-Language` for localized errors. A device locale never rewrites a shared host. Keep generated system notes separate from user text.
+Schema 7 adds translated title metadata and an article translation cache keyed by article, target and source kind. A source hash must match before a translation is reused. The host still returns the legacy Chinese fields. No upgrade starts a translation job.
+For Windows packaging, build the desktop from the lockfile, then run `python deploy/windows/stage.py RELEASE.tar.gz DESKTOP_DIR PYTHON_EMBED.zip NEW_DIR` with the adjacent SHA-256 file and the pinned embedded runtime. Run `makensis setup.nsi` in the new directory.

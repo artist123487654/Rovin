@@ -489,7 +489,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
             # While proc is alive, real CLI `runtime status` MUST NOT mark turn_id interrupted!
             res_alive = subprocess.run(
                 [sys.executable, "-X", "utf8", str(jobs.ROOT / "rovin.py"), "runtime", "status"],
-                env=env, capture_output=True, text=True, timeout=15, check=True,
+                env=env, capture_output=True, encoding="utf-8", timeout=15, check=True,
             )
             st_alive = json.loads(res_alive.stdout)
             self.assertEqual(st_alive["counts"]["running"], 1)
@@ -502,7 +502,7 @@ class RuntimeLifecycleTests(unittest.TestCase):
             proc.wait(5)
             res_dead = subprocess.run(
                 [sys.executable, "-X", "utf8", str(jobs.ROOT / "rovin.py"), "runtime", "status"],
-                env=env, capture_output=True, text=True, timeout=15, check=True,
+                env=env, capture_output=True, encoding="utf-8", timeout=15, check=True,
             )
             st_dead = json.loads(res_dead.stdout)
             self.assertEqual(st_dead["counts"]["running"], 0)

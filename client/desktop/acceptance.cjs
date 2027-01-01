@@ -35,14 +35,16 @@ if (!process.versions.electron) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   const env = {
     ...process.env,
+    LOCALAPPDATA: dir,
     TEMP: dir,
     TMP: dir,
+    ROVIN_INSTALLED: "0",
   };
   for (const key in env)
     if (/^(YOURRADAR_|ELECTRON_RUN_AS_NODE)/i.test(key)) delete env[key];
   execFileSync(
     require("electron"),
-    ["--user-data-dir=" + path.join(dir, "YourRadar"), __filename, dir],
+    ["--lang=zh-CN", "--user-data-dir=" + path.join(dir, "YourRadar"), __filename, dir],
     { env, stdio: "inherit" },
   );
   return;
@@ -64,7 +66,10 @@ const threads = [
   { thread: "main", title: "本周观察" },
   { thread: "river", title: "河岸档案" },
 ];
+const languageWrites = [];
+const translations = [];
 async function serve(remote) {
+  let contentLanguage = "zh";
   const items = [
     "夜航渡轮恢复运营",
     "河岸新建三处观景台",
@@ -86,6 +91,21 @@ async function serve(remote) {
     let body = "";
     for await (const chunk of req) body += chunk;
     const data = JSON.parse(body || "{}");
+    if (route === "control/language") {
+      languageWrites.push([remote, data.contentLanguage]);
+      contentLanguage = data.contentLanguage;
+    }
+    for (const item of items) {
+      item.content_language = contentLanguage;
+      item.title_en = "River bulletin " + item.id;
+      if (remote) item.content_zh = "主机已有的中文译文";
+    }
+    if (route.endsWith("/translate")) {
+      translations.push([remote, req.headers["accept-language"], url.searchParams.get("target")]);
+      const item = items[Number(route.split("/")[1]) - 1];
+      item.content_en = "An evening ferry leaves the pier.";
+      return res.end(JSON.stringify({ ...item, content: "岸边灯光逐盏亮起。" }));
+    }
     const matches = items.filter((x) =>
       x.title.includes(url.searchParams.get("q") || ""),
     );
@@ -108,6 +128,7 @@ async function serve(remote) {
         },
         news: { items: url.searchParams.get("date") === "2026-12-28" ? [] : matches, total: matches.length, sources: [] },
         "control/config": {
+          contentLanguage, contentLanguageExplicit: true,
           engine: "api",
           agent: "",
           triage: "",
@@ -130,7 +151,7 @@ async function serve(remote) {
             },
           ],
         },
-      }[route] ||
+      }[route === "control/language" ? "control/config" : route] ||
       (/^news\/\d+$/.test(route)
         ? {
             ...items[Number(route.split("/")[1]) - 1],
@@ -382,6 +403,30 @@ async function run(win) {
     await has("初筛新闻");
     await has("远端样报");
     await shot("22-chinese-restored");
+    assert.deepEqual(languageWrites, []);
+    await click('[title="设置"]');
+    await click(language, "English");
+    await click(".host-language button", "English");
+    await key("Escape");
+    await click(".section-links button", "News Feed");
+    await wait("document.querySelector('.wire .result')?.innerText.includes('River bulletin')");
+    await click(".wire .result", "River bulletin");
+    await wait("document.querySelector('.reader:not([hidden]) h1')?.innerText.includes('River bulletin')");
+    await has("岸边灯光");
+    assert.equal(await js("document.body.innerText.includes('主机已有的中文译文')"), false);
+    await click(".reader:not([hidden]) .choice .trigger");
+    assert.deepEqual(translations, []);
+    await click(".pickMenu [role=option]", "Translate to English");
+    await has("An evening ferry leaves the pier.");
+    assert.deepEqual(translations, [[true, "en-US", "en"]]);
+    assert.deepEqual(languageWrites, [[true, "en"]]);
+    await shot("23-explicit-translation");
+    await click(".reader:not([hidden]) .choice .trigger");
+    await click(".pickMenu [role=option]", "Original");
+    await wait("document.querySelector('.reader:not([hidden]) h1')?.innerText.includes('远端样报')");
+    await has("岸边灯光");
+    assert.equal(translations.length, 1);
+    await shot("24-original");
     fs.writeFileSync(path.join(dir, "passed.json"), JSON.stringify(report));
     app.exit(0);
   } catch (e) {

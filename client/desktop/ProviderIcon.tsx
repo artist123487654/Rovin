@@ -60,19 +60,19 @@ export function ProviderIcon({ id }: { id: string }) {
 
 export const providers = [
   ["deepseek", "DeepSeek", "https://api.deepseek.com"],
-  ["qwen", "通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1"],
+  ["qwen", "Qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1"],
   ["openai", "OpenAI", "https://api.openai.com/v1"],
   ["kimi", "Kimi", "https://api.moonshot.cn/v1"],
-  ["glm", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4"],
-  ["doubao", "豆包", "https://ark.cn-beijing.volces.com/api/v3"],
-  ["hunyuan", "腾讯混元", "https://api.hunyuan.cloud.tencent.com/v1"],
-  ["siliconflow", "硅基流动", "https://api.siliconflow.cn/v1"],
+  ["glm", "GLM", "https://open.bigmodel.cn/api/paas/v4"],
+  ["doubao", "Doubao", "https://ark.cn-beijing.volces.com/api/v3"],
+  ["hunyuan", "Tencent Hunyuan", "https://api.hunyuan.cloud.tencent.com/v1"],
+  ["siliconflow", "SiliconFlow", "https://api.siliconflow.cn/v1"],
   [
     "gemini",
     "Gemini",
     "https://generativelanguage.googleapis.com/v1beta/openai",
   ],
-  ["custom", "自定义", ""],
+  ["custom", "Custom", ""],
 ] as const;
 
 const providerKeys = {

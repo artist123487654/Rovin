@@ -1,8 +1,11 @@
 import { memo, useEffect, useState } from "react";
 import { cleanAssistantDisplayText } from "./WorkLog";
-import { t, type Locale } from "./i18n";
+import { headline, readingMode, type ContentLanguage, type LocalizedStory } from "./contentLanguage";
+import { t, getLocale, type Locale } from "./i18n";
 
 export interface Config {
+  contentLanguage?: ContentLanguage;
+  contentLanguageExplicit?: boolean;
   engine: string;
   nativeId?: string;
   agent: string;
@@ -19,17 +22,14 @@ export interface Config {
   triageKey?: string;
   clearTriageKey?: boolean;
 }
-export interface Entry {
+export interface Entry extends LocalizedStory {
   id: number | string;
-  title: string;
-  title_zh?: string;
   published_at?: string;
   updated_at?: string;
   source_name?: string;
   category?: string;
   summary?: string;
   content?: string;
-  content_zh?: string;
   selected?: boolean;
   selected_why?: string;
   priority?: string;
@@ -72,6 +72,7 @@ export const scopeKey = (key: string) =>
 declare global {
   interface Window {
     radar: {
+      installed?: boolean;
       pair: (
         action: string,
       ) => Promise<{ active: boolean; url?: string; image?: string }>;
@@ -97,9 +98,9 @@ export const control = (action: string, data: unknown = {}) =>
   api("control/" + action, data);
 export const message = (e: unknown) =>
   String(e).replace(/^Error: Error invoking remote method '[^']+': /, "").replace(/^(?:Error: )+/, "");
-export const title = (s: Entry) => s.title_zh || s.title;
+export const title = (s: Entry) => headline(s, readingMode(s, getLocale()));
 export const engines: Record<string, string> = {
-  api: "API 密钥 · OpenCode",
+  api: "OpenCode",
   opencode: "OpenCode",
   codex: "Codex",
   antigravity: "Antigravity",

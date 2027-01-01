@@ -10,7 +10,7 @@ const {
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
-const { parseResponse, mt, setMainLocale } = require("./response.cjs");
+const { parseResponse, mt, setMainLocale, getMainLocale } = require("./response.cjs");
 const { marked } = require("marked");
 const sanitize = require("sanitize-html");
 const {
@@ -23,7 +23,7 @@ const { connections } = require("./hosts.cjs");
 const { createUpdater, readLocalPackageVersion } = require("./update.cjs");
 const local = {
   id: "local",
-  name: "本机",
+  get name() { return mt("localHost"); },
   url: port ? "http://127.0.0.1:" + Number(port) : "",
   token,
 };
@@ -53,7 +53,7 @@ async function request(
   if (target === local && (!token || !port)) throw Error(mt("startViaCmd"));
   const post = data !== undefined;
   const valid = post
-    ? /^(control\/(config|profile|opportunities|invite|revoke|models|native|history|automation|send|save|stop|threads|thread|direct|agents|approval|week|schedule)|news\/\d+\/(fetch-body|translate))$/
+    ? /^(control\/(config|language|profile|opportunities|invite|revoke|models|native|history|automation|send|save|stop|threads|thread|direct|agents|approval|week|schedule)|news\/\d+\/(fetch-body|translate(?:\?target=(?:en|zh))?))$/
     : /^(mobile|news)(\?[^#]*)?$|^news\/\d+$/;
   if (!valid.test(route)) throw Error(mt("invalidRequest"));
   if (target.node)
@@ -64,6 +64,7 @@ async function request(
     signal: AbortSignal.timeout(timeout),
     headers: {
       Authorization: "Bearer " + target.token,
+      "Accept-Language": getMainLocale(),
       "Content-Type": "application/json",
     },
     body: post ? JSON.stringify(data) : undefined,
@@ -81,7 +82,7 @@ async function request(
     return legacyProfile(data);
   if (
     [400, 404].includes(response.status) &&
-    /^control\/(threads?|schedule|automation)$/.test(route)
+    /^control\/(threads?|schedule|automation|language)$/.test(route)
   )
     throw Error(mt("hostUnsupported"));
   const text = await response.text().catch(() => {
@@ -101,7 +102,7 @@ async function send({ thread, text, files, effort, review }) {
       effort,
       review,
       thread,
-      text: text.trim() || "请阅读附件，提炼重要信息。",
+      text: text.trim() || mt("attachmentPrompt"),
       files: files.map((f) => ({
         name: f.name,
         data: Buffer.from(f.bytes).toString("base64"),
@@ -136,7 +137,7 @@ async function send({ thread, text, files, effort, review }) {
     throw e;
   }
   const suffix = paths.length
-    ? "\n\n附件（工作区相对路径，按资料读取）\n" + paths.join("\n")
+    ? "\n\n" + mt("attachmentHeading") + "\n" + paths.join("\n")
     : "";
   return request(
     "control/send",
@@ -144,7 +145,7 @@ async function send({ thread, text, files, effort, review }) {
       thread,
       effort,
       review,
-      text: (text.trim() || "请阅读附件，提炼重要信息。") + suffix,
+      text: (text.trim() || mt("attachmentPrompt")) + suffix,
     },
     target,
   );
@@ -187,7 +188,11 @@ function markdown(raw) {
 }
 app.setName("Rovin");
 // Keep the existing Electron profile, including saved hosts and reading state.
-app.setPath("userData", path.join(app.getPath("appData"), "YourRadar"));
+app.setPath("userData",
+  process.env.ROVIN_INSTALLED === "1" && process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, "Rovin", "Desktop")
+    : path.join(app.getPath("appData"), "YourRadar"),
+);
 const noLocal = path.join(app.getPath("userData"), "disable-local-start");
 async function localPreference(action, data) {
   if (action === "autostart") {
@@ -214,6 +219,7 @@ async function localPreference(action, data) {
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
+    setMainLocale(app.getLocale());
     hosts = await connections(local, (h) =>
       request("control/config", {}, h, 10000),
     );
@@ -255,6 +261,8 @@ else
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        additionalArguments: process.env.ROVIN_INSTALLED === "1" || process.env.ROVIN_BUNDLED === "1"
+          ? ["--rovin-installed"] : [],
       },
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

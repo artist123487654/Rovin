@@ -55,3 +55,8 @@ node --test core/harness/opencode-runtime.test.ts client/desktop/update.test.cjs
 
 
 统一桌面 package.json 与锁文件、移动 pubspec 和正式标签的语义版本。Android 还需要递增构建号并沿用签名。先备份旧环境，验证升级和恢复，再创建与版本号对应的 GitHub Release（首发 `v0.1.0-beta` 标记为预发布）。个人调试签名的 APK 不用于公开发布。不要提交主机数据、令牌、证书或签名配置。
+
+### 主机内容语言与升级
+
+`core/language.py` 将内容语言保存在各主机的 `LANGUAGE.json`。已认证设备通过 `control/language` 显式修改。请求通过 `Accept-Language` 选择错误提示的语言，不影响共享主机。
+数据库版本 7 增加标题译文元数据与按文章、目标语言、原文类型区分的缓存，读取时还需匹配原文指纹。保留旧中文字段，升级不触发翻译。

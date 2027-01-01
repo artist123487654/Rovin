@@ -10,6 +10,15 @@ const emit = (event:object) => process.stdout.write(JSON.stringify(event)+'\n');
 const request = JSON.parse((await events.next()).value);
 const {engine,agent,endpoint,key,text,sessionId,nativeId}=request;
 const kind = engine === 'api' ? 'opencode' : engine;
+const language = request.contentLanguage === 'en' ? 'en' : 'zh';
+const approvals: Record<string, {en:string, zh:string}> = {
+  permissions: {en:'Request permissions for this turn', zh:'请求本轮权限'},
+  network: {en:'Access the network', zh:'访问网络'},
+  files: {en:'Modify files', zh:'修改文件'},
+  command: {en:'Run command', zh:'执行命令'},
+  operation: {en:'Perform action', zh:'执行操作'},
+};
+class HarnessUnavailable extends Error {}
 const controller = new AbortController();
 const waiting = new Map<number,(answer:boolean)=>void>();
 let serial=0;
@@ -26,7 +35,7 @@ function approve({title,detail}:{title:string;detail:string}):Promise<boolean>{
   const id=++serial;
   return new Promise(resolve=>{
     waiting.set(id,resolve);
-    emit({approval:{title,detail,id}});
+    emit({approval:{code:title,title:approvals[title]?.[language] ?? title,detail,id}});
   });
 }
 controller.signal.addEventListener('abort',()=>{for(const answer of waiting.values())answer(false);waiting.clear()});
@@ -42,7 +51,7 @@ process.on('SIGTERM',()=>controller.abort());
 })();
 try {
   const local=await resolveLocalAgentInstance(kind, nativeId);
-  if (!local?.executable) throw Error('未找到已选 Harness，请检查主机 PATH。');
+  if (!local?.executable) throw new HarnessUnavailable();
   const cwd=process.cwd();
   const instanceEnv=mergeInstanceEnv(process.env, local.env);
   const opts={
@@ -66,13 +75,14 @@ try {
 } catch(error) {
   const msg=String(error);
   const http=httpCode(msg) || lastHttp;
-  emit({error:error instanceof UnknownHarnessInstanceError
-    ? '主机找不到已选 ' + kind + ' 实例'
-    : msg.includes('未找到已选')
-      ? '主机找不到 '+kind
-      : http ? '模型服务请求失败（HTTP '+http+'）。'
-      : retries ? '模型服务重试后仍未响应。'
-      : '调用失败，请检查原生登录、模型 ID、权限或服务地址。'});
+  const failure = error instanceof UnknownHarnessInstanceError
+    ? {en:'The host could not find the selected '+kind+' instance.', zh:'主机找不到已选 ' + kind + ' 实例'}
+    : error instanceof HarnessUnavailable
+      ? {en:'The host could not find '+kind+'. Check PATH.', zh:'主机找不到 '+kind}
+      : http ? {en:'The model request failed (HTTP '+http+').', zh:'模型服务请求失败（HTTP '+http+'）。'}
+      : retries ? {en:'The model service did not respond after retries.', zh:'模型服务重试后仍未响应。'}
+      : {en:'Check the native login, model ID, permissions and endpoint.', zh:'调用失败，请检查原生登录、模型 ID、权限或服务地址。'};
+  emit({error:failure[language]});
   process.exitCode=1;
 } finally {
   lines.close();

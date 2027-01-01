@@ -362,7 +362,7 @@ class EditionBar extends StatelessWidget {
                 initialDate: day.isAfter(today) ? today : day,
                 firstDate: day.isBefore(first) ? day : first,
                 lastDate: today,
-                helpText: loc.text('选择阅读日期'),
+                helpText: "${loc.text('选择阅读日期')} · UTC+8",
                 cancelText: loc.text('取消'),
                 confirmText: loc.text('确定'),
               );

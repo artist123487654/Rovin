@@ -53,7 +53,7 @@ function abortError(): Error {
 export async function runLocalAgentTurn(opts: LocalAgentTurn, binDir = path.join(opts.cwd, "bin"), environment:NodeJS.ProcessEnv = process.env): Promise<void> {
   opts.signal.throwIfAborted();
   if (!['codex', 'antigravity', 'claude', 'opencode', 'cursor'].includes(opts.kind)) {
-    throw new Error(`本机 Agent「${opts.kind}」暂未接入执行器，请改用 Codex、Antigravity、Claude Code、OpenCode、Cursor 或 API 模型。`);
+    throw new Error("Unsupported local agent.");
   }
   const prompt = opts.text;
   const searchPath = binDir + path.delimiter + (environment.PATH ?? environment.Path ?? process.env.PATH ?? process.env.Path ?? '');
@@ -82,7 +82,7 @@ export async function runLocalAgentTurn(opts: LocalAgentTurn, binDir = path.join
         ? ['--resume', opts.sessionId]
         : [])];
   const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(command);
-  if (shell && args.some(arg=>!/^[\w.:/@-]+$/.test(arg))) throw Error('请使用 Claude Code 原生可执行文件。');
+  if (shell && args.some(arg=>!/^[\w.:/@-]+$/.test(arg))) throw Error('Use the native Claude Code executable.');
   opts.signal.throwIfAborted();
   const child = spawn(command,args,{cwd:opts.cwd,env,windowsHide:true,shell,stdio:['pipe','pipe','pipe']});
   const abort = () => {child.kill();};
@@ -109,9 +109,9 @@ export async function runLocalAgentTurn(opts: LocalAgentTurn, binDir = path.join
         const req = event.request;
         const detail = [opts.cwd,req?.tool_name,JSON.stringify(req?.input,null,2)].join('\n\n');
         const allow = req?.subtype === 'can_use_tool' && req.tool_name && req.input &&
-          !opts.signal.aborted && await opts.onApproval?.({title:'执行操作',detail});
+          !opts.signal.aborted && await opts.onApproval?.({title:'operation',detail});
         send({type:'control_response',response:{subtype:'success',request_id:event.request_id,
-          response:allow && !opts.signal.aborted ? {behavior:'allow',updatedInput:req.input} : {behavior:'deny',message:'操作未获授权。'}}});
+          response:allow && !opts.signal.aborted ? {behavior:'allow',updatedInput:req.input} : {behavior:'deny',message:'Action denied.'}}});
       } else if (event.type === 'assistant') {
         const chunks:string[] = [];
         for (const block of event.message?.content ?? []) {
@@ -131,7 +131,7 @@ export async function runLocalAgentTurn(opts: LocalAgentTurn, binDir = path.join
         }
       } else if (event.type === 'result') {
         finished = true;
-        if (event.is_error) failure = event.result || event.errors?.join('\n') || 'Claude Code 执行失败';
+        if (event.is_error) failure = event.result || event.errors?.join('\n') || 'Claude Code failed';
         else if (event.result) opts.onText(event.result.trimEnd());
         const u = event.usage;
         if (u) {
@@ -143,7 +143,7 @@ export async function runLocalAgentTurn(opts: LocalAgentTurn, binDir = path.join
       } else if (event.type === 'error') failure = event.error?.message || event.message;
     }
     opts.signal.throwIfAborted();
-    if (failure || !finished) throw Error(failure || stderr || 'Claude Code 未完成本轮请求。');
+    if (failure || !finished) throw Error(failure || stderr || 'Claude Code did not complete this turn.');
   } finally {
     opts.signal.removeEventListener('abort',abort);
     if (child.exitCode === null) child.kill();

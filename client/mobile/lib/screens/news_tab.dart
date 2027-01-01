@@ -117,7 +117,7 @@ class _NewsTabState extends State<NewsTab> {
       initialDate: initial.isAfter(today) ? today : initial,
       firstDate: DateTime(2025, 1, 1),
       lastDate: today,
-      helpText: loc.text('日期'),
+      helpText: "${loc.text('日期')} · UTC+8",
       cancelText: loc.text('取消'),
       confirmText: loc.text('确定'),
     );
@@ -775,7 +775,7 @@ class _CompactNewsRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              item.displayTitle,
+              item.headline(loc.locale.languageCode),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: reading.title(p.ink),

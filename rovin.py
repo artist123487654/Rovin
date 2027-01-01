@@ -10,12 +10,14 @@ import threading
 import time
 from pathlib import Path
 
+from core.language import content_language, initialize_language
 from core.settings import HOME, ROOT, WORK, atomic, config
 from core.tools.radar import cli
 from core.tools.radar.db import IntelligenceDB
-from core.tools.radar.triage import DEFAULT_TRIAGE_PROMPT, TriageConfig
+from core.tools.radar.triage import TriageConfig
 from core.tools.radar.sources import source_cli
 from core.runtime import jobs
+from core.runtime.messages import message
 
 
 _BUNDLED_SKILL_HASHES = frozenset({
@@ -34,24 +36,14 @@ def initialize():
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name in ("docs/workdesk", "tools/custom", "bin"):
         (WORK / name).mkdir(parents=True, exist_ok=True)
-    for name in ("AGENTS.md","docs/ME.md","docs/GUIDE.md","skills/yourradar/SKILL.md"):
-        dst = WORK / name
-        # Refresh only unmodified bundled guides; preserve user customizations.
-        previous = {
-            "AGENTS.md": {"cc87bd53b585f9424bd908c991ac6236be647c667c2c797c8dc91a8323ac4481"},
-            "docs/GUIDE.md": {"5c05e68a910d9eb17b539006a12353003f04516ed0b8fc1374f6617c6bea4d74"},
-            "skills/yourradar/SKILL.md": _BUNDLED_SKILL_HASHES,
-        }
-        if name in previous and dst.is_file():
-            import hashlib
-            if hashlib.sha256(dst.read_text("utf-8").encode()).hexdigest() in previous[name]:
-                atomic(dst,(ROOT/"core"/name).read_text("utf-8"))
-        if not dst.exists():
-            dst.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copyfile(ROOT/"core"/name,dst)
+    initialize_language(HOME, {
+        "workspace/AGENTS.md": {"cc87bd53b585f9424bd908c991ac6236be647c667c2c797c8dc91a8323ac4481"},
+        "workspace/docs/GUIDE.md": {"5c05e68a910d9eb17b539006a12353003f04516ed0b8fc1374f6617c6bea4d74"},
+        "workspace/skills/yourradar/SKILL.md": _BUNDLED_SKILL_HASHES,
+    })
     for name, text in {
         "sources.json": (ROOT/"core/tools/radar/sources.json").read_text("utf-8"),
-        "TRIAGE_PROMPT.md": DEFAULT_TRIAGE_PROMPT, "TRIAGE_CONFIG.json":json.dumps({"enabled":False, "fetch_interval_minutes":60, "analysis_interval_hours":0, "keep_days":90}, indent=2),
+        "TRIAGE_CONFIG.json":json.dumps({"enabled":False, "fetch_interval_minutes":60, "analysis_interval_hours":0, "keep_days":90}, indent=2),
         "RADAR.json":"[]", "screening-profile.md":""
     }.items():
         if not (HOME/name).exists():
@@ -129,25 +121,29 @@ def _read_env_token():
     return ""
 
 
+def _msg(code, **values):
+    return message(content_language(HOME), code, **values)
+
+
 def _pair_host_url(local_url, https_port):
     ts_bin = shutil.which("tailscale") or (
         r"C:\Program Files\Tailscale\tailscale.exe" if os.name == "nt" else ""
     )
     if not ts_bin or not Path(ts_bin).exists():
-        print("错误：未检测到 Tailscale，请先安装并登录 Tailscale。", file=sys.stderr)
+        print(_msg("ts_missing"), file=sys.stderr)
         return None
     try:
         status_out = subprocess.check_output([ts_bin, "status", "--json"], text=True, timeout=8, stderr=subprocess.PIPE)
         net = json.loads(status_out)
     except Exception as exc:
-        print(f"错误：读取 Tailscale 状态失败：{exc}", file=sys.stderr)
+        print(_msg("ts_status", exc=exc), file=sys.stderr)
         return None
     dns = (net.get("Self") or {}).get("DNSName", "").rstrip(".")
     if not (net.get("Self") or {}).get("Online") or not dns:
-        print("错误：Tailscale 未在线，请先运行 tailscale up 登录。", file=sys.stderr)
+        print(_msg("ts_offline"), file=sys.stderr)
         return None
     if not dns.endswith(".ts.net"):
-        print("错误：配对需要 Tailscale HTTPS 域名（*.ts.net）。", file=sys.stderr)
+        print(_msg("ts_domain"), file=sys.stderr)
         return None
 
     port = str(https_port)
@@ -168,12 +164,12 @@ def _pair_host_url(local_url, https_port):
     try:
         state = serve_status()
         if (state.get("AllowFunnel") or {}).get(address):
-            print("错误：该端口已启用公网 Funnel，请用 --https-port 指定其他端口。", file=sys.stderr)
+            print(_msg("ts_funnel"), file=sys.stderr)
             return None
         if not matches(state):
             configs = [state, *(state.get("Foreground") or {}).values()]
             if any(port in (cfg.get("TCP") or {}) for cfg in configs):
-                print("错误：Tailscale 转发端口已占用，请用 --https-port 指定其他端口。", file=sys.stderr)
+                print(_msg("ts_port"), file=sys.stderr)
                 return None
             subprocess.run(
                 [ts_bin, "serve", "--bg", f"--https={port}", local_url],
@@ -181,10 +177,10 @@ def _pair_host_url(local_url, https_port):
             )
             state = serve_status()
             if not matches(state) or (state.get("AllowFunnel") or {}).get(address):
-                print("错误：未确认到本机 Rovin 的 HTTPS 转发，请检查 tailscale serve status。", file=sys.stderr)
+                print(_msg("ts_proxy"), file=sys.stderr)
                 return None
     except (subprocess.SubprocessError, OSError, ValueError, AttributeError, TypeError):
-        print("错误：Tailscale Serve 不可用，请检查 HTTPS 设置、运行权限和 tailscale serve status。", file=sys.stderr)
+        print(_msg("ts_serve"), file=sys.stderr)
         return None
     return f"https://{address}"
 
@@ -192,14 +188,14 @@ def _pair_host_url(local_url, https_port):
 def pair_cli(argv):
     import urllib.request
     import urllib.parse
-    p = argparse.ArgumentParser(prog="yourradar pair", description="生成 Tailscale 一次性配对邀请")
+    p = argparse.ArgumentParser(prog="yourradar pair", description=_msg("pair_desc"))
     p.add_argument("--port", type=int, default=8787)
     p.add_argument("--https-port", type=int, default=8743)
-    p.add_argument("--revoke", action="store_true", help="撤销所有已配对设备")
+    p.add_argument("--revoke", action="store_true", help=_msg("pair_help"))
     a = p.parse_args(argv)
     token = _read_env_token()
     if not token:
-        print("错误：未找到 YOURRADAR_TOKEN。请先设置环境变量或通过 install-server.sh 部署。", file=sys.stderr)
+        print(_msg("pair_token"), file=sys.stderr)
         return 1
     local_url = f"http://127.0.0.1:{a.port}"
     if not a.revoke:
@@ -217,19 +213,19 @@ def pair_cli(argv):
         with urllib.request.urlopen(req, timeout=8) as resp:
             result = json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
-        print(f"错误：无法连接本机 Rovin 主机（{local_url}）：{exc}", file=sys.stderr)
+        print(_msg("pair_host", local_url=local_url, exc=exc), file=sys.stderr)
         return 1
     if a.revoke:
-        print("已撤销所有已配对设备。")
+        print(_msg("pair_done"))
         return 0
     invite = f"yourradar://pair?host={urllib.parse.quote(host_url, safe='')}#{result['code']}"
-    print("\nRovin 配对邀请（一次性，5 分钟内有效）：\n")
+    print(_msg("pair_invite"))
     print(f"  {invite}\n")
     qrencode = shutil.which("qrencode")
     if qrencode:
         subprocess.run([qrencode, "-t", "ANSIUTF8", "-m", "2", invite], check=False)
-    print("手机端：加入同一 Tailscale 网络后，在设置 → 主机管理扫码或粘贴邀请")
-    print("桌面端：顶部主机按钮 → 粘贴上方邀请链接\n")
+    print(_msg("pair_phone"))
+    print(_msg("pair_desktop"))
     return 0
 
 
@@ -279,7 +275,7 @@ def main(argv):
         argv=["start","--radar-only"]
     parser=argparse.ArgumentParser(description="Rovin")
     parser.add_argument("command",choices=["start","init"])
-    parser.add_argument("--tailscale",action="store_true",help="同一账号的 Tailscale 设备直连")
+    parser.add_argument("--tailscale",action="store_true",help=_msg("direct"))
     parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--no-server",action="store_true")
     parser.add_argument("--no-collect",action="store_true")
@@ -291,14 +287,14 @@ def main(argv):
     args=parser.parse_args(argv)
     with IntelligenceDB(HOME/"radar.db"):
         pass
-    print("工作目录",WORK,flush=True)
+    print(_msg("workspace"),WORK,flush=True)
     if args.command=="init":
         return
     # Non-systemd launchers and pairing must use the same persistent host token.
     if os.getenv("YOURRADAR_TOKEN_FILE") and not args.no_server and not args.radar_only:
         token = _read_env_token()
         if not token:
-            parser.error("无法读取主机令牌，请检查安装目录的认证配置及权限。")
+            parser.error(_msg("token_read"))
         os.environ["YOURRADAR_TOKEN"] = token
     from server.host import server, desktop_event
     if args.desktop and os.name == "nt" and args.host == "127.0.0.1" and desktop_event(args.port):
@@ -310,7 +306,7 @@ def main(argv):
         if args.desktop and args.host != "127.0.0.1":
             # Keep the desktop on loopback. Only the explicitly selected interface serves TLS.
             if not args.cert or not args.key:
-                parser.error("请指定 --cert 和 --key 后启用远程连接")
+                parser.error(_msg("tls_required"))
             from secrets import token_urlsafe
             from argparse import Namespace
             shared = server(Namespace(**{**vars(args), "desktop": False}))

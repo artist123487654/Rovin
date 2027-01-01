@@ -1,4 +1,4 @@
-const { parseResponse, mt } = require("./response.cjs");
+const { parseResponse, mt, getMainLocale } = require("./response.cjs");
 const http = require("node:http");
 const { status } = require("./pairing.cjs");
 
@@ -71,6 +71,7 @@ async function directRequest(target, route, data, timeout) {
         signal: AbortSignal.timeout(timeout),
         headers: {
           "X-Rovin-Direct": "1",
+          "Accept-Language": getMainLocale(),
           ...(body
             ? {
                 "Content-Type": "application/json",
