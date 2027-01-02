@@ -28,7 +28,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/$GITHUB_REPOSITORY/releases?per_page=25" > "$RUNNER_TEMP/releases.json"
-      - run: .venv/bin/python site/build.py "$RUNNER_TEMP/pages" "$RUNNER_TEMP/releases.json"
+      - name: Compress mobile previews while keeping the full-size originals
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq webp
+          mkdir "$RUNNER_TEMP/previews"
+          for image in docs/images/{rovin,desktop-chat,desktop-stats}{,-en}.png; do
+            cwebp -quiet -q 90 -resize 960 0 "$image" -o "$RUNNER_TEMP/previews/$(basename "$image" .png).webp"
+          done
+      - run: .venv/bin/python site/build.py "$RUNNER_TEMP/pages" "$RUNNER_TEMP/releases.json" "$RUNNER_TEMP/previews"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ runner.temp }}/pages

@@ -18,6 +18,7 @@ BASE = '/Rovin/'
 ORIGIN = 'https://artist123487654.github.io'
 WEB = ORIGIN + BASE
 OUT = Path(sys.argv[1]).resolve()
+PREVIEWS = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 if OUT.exists() and any(OUT.iterdir()):
     sys.exit('Please build into an empty directory.')
 OUT.mkdir(parents=True, exist_ok=True)
@@ -124,6 +125,7 @@ def home(en):
         return english if en else zh
     home_url = route(en)
     suffix = '-en' if en else ''
+    mobile = (f'<source type="image/webp" media="(max-width: 680px)" srcset="{BASE}images/rovin{suffix}.webp">' if PREVIEWS else '')
     labels = [t('今日报纸', 'Daily paper'), t('研究对话', 'Research chat'), t('运行统计', 'Activity')]
     previews = ''.join(
         f'<button class="view" type="button" aria-pressed="{str(i == 0).lower()}" data-image="{BASE}images/{name}{suffix}.png">{icon(key)}{labels[i]}</button>'
@@ -147,7 +149,7 @@ def home(en):
     <section class="viewer" aria-label="{t('产品截图','Product screenshots')}">
       <div class="views" hidden>{previews}</div>
       <figure><a id="full" href="{BASE}images/rovin{suffix}.png">
-        <img id="shot" width="2402" height="1412" fetchpriority="high" src="{BASE}images/rovin{suffix}.png" alt="{t('Windows 和 Android 上的今日报纸','Daily paper on Windows and Android')}"></a>
+        <picture>{mobile}<img id="shot" width="2402" height="1412" fetchpriority="high" src="{BASE}images/rovin{suffix}.png" alt="{t('Windows 和 Android 上的今日报纸','Daily paper on Windows and Android')}"></picture></a>
         <figcaption>{t('示例数据 · 点击图片查看原图','Sample data · Select the image to open it full size')}</figcaption>
       </figure>
     </section>
@@ -208,7 +210,7 @@ def webpage(en, page):
         schema.update(applicationCategory='NewsApplication', operatingSystem=['Windows', 'Linux', 'Android'],
                       license=GH+'/blob/main/LICENSE', softwareVersion=TAG[1:], downloadUrl=FILES[:3],
                       sameAs=GH, offers={'@type':'Offer','price':'0','priceCurrency':'USD'})
-    suffix = '' if page else f'<script defer src="{BASE}preview.js"></script>'
+    suffix = '' if page else f'<script defer src="{BASE}preview.js?v=2"></script>'
     nav = [('use-cases', '案例', 'Use cases'), ('guide', '指南', 'Guide'), ('faq', '费用', 'Costs')]
     navlinks = ''.join(f'<a href="{route(en,key)}">{english if en else zh}</a>' for key,zh,english in nav)
     if page:
@@ -271,7 +273,7 @@ class Check(HTMLParser):
             if a['id'] in self.ids:
                 raise ValueError('Duplicate id ' + a['id'])
             self.ids.add(a['id'])
-        for k in ('src', 'href', 'data-image'):
+        for k in ('src', 'href', 'data-image', 'srcset'):
             if k in a:
                 self.links.append(a[k].removeprefix(ORIGIN))
 
@@ -289,6 +291,9 @@ def build():
         for suffix in ('','-en'):
             name = f'{stem}{suffix}.png'
             shutil.copyfile(images/name, OUT/'images'/name)
+            if PREVIEWS:
+                mobile = f'{stem}{suffix}.webp'
+                shutil.copyfile(PREVIEWS/mobile, OUT/'images'/mobile)
     pages = {}
     sitemap = ElementTree.Element('urlset', xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
     for en in (False, True):
@@ -309,7 +314,7 @@ def build():
             if url.startswith('https://'):
                 continue
             dest, _, fragment = unquote(url).partition('#')
-            dest = dest or path
+            dest = dest.partition('?')[0] or path
             if dest in pages:
                 if fragment and fragment not in pages[dest].ids:
                     raise ValueError(f'{path}: unknown anchor {url}')
