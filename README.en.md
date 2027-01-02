@@ -32,17 +32,15 @@
 
 ---
 
-Would you look at an IDE for lawyers while building a document editor? Rovin’s developer hadn’t thought to. The agent spotted one in the feeds and pointed out technical ideas worth exploring for the editor.
+While I was building a document editor, Rovin spotted an IDE for lawyers in my feeds and suggested a few technical ideas I could borrow. I’d never thought to look at legal software.
 
-**Rovin is a self-hosted AI RSS reader with a personal research agent.** Describe your project and news filtering preferences in plain language. Once you enable automation, Rovin screens your feeds for relevant news, papers and open-source releases. The agent checks original sources, prepares a personalized daily briefing and can schedule follow-ups on open questions.
+**Rovin is a self-hosted AI RSS reader with a personal research agent.** Describe what you want to read and turn on automatic collection and screening. A model picks out stories from your feeds. The agent can then check the originals, write a briefing around your project and revisit a question on a schedule.
 
-**Discover what matters before you know what to search for.**
+**I built Rovin to find things I wouldn’t have thought to search for.**
 
 ---
 
 ## Core Capabilities
-
-### Beyond Subscriptions
 
 Host Rovin on Windows or Linux and read the same newspaper on Windows and Android. You can also read the original RSS articles without configuring a model.
 
@@ -56,7 +54,7 @@ Host Rovin on Windows or Linux and read the same newspaper on Windows and Androi
         </picture>
       </p>
       <strong>Proactive Discovery</strong><br>
-      Surface leads from thousands of articles, papers, and releases related to your projects and research—without brittle keyword rules.
+      Describe your interests in plain language to surface relevant articles, papers and open-source releases from your feeds.
     </td>
     <td width="50%" valign="top">
       <p>
@@ -66,7 +64,7 @@ Host Rovin on Windows or Linux and read the same newspaper on Windows and Androi
         </picture>
       </p>
       <strong>Deep Research</strong><br>
-      Cross-check original sources, link historical context, record counter-evidence, and schedule follow-ups on open questions.
+      Ask the agent to compare reports with earlier notes and flag conflicting evidence or open questions.
     </td>
   </tr>
   <tr>
@@ -74,21 +72,21 @@ Host Rovin on Windows or Linux and read the same newspaper on Windows and Androi
       <p>
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/adapt-dark.svg">
-          <img alt="Continuous Adaptation" src="docs/images/icons/adapt-light.svg" width="24" height="24">
+          <img alt="" src="docs/images/icons/adapt-light.svg" width="24" height="24">
         </picture>
       </p>
-      <strong>Continuous Adaptation</strong><br>
-      Your agent discovers and manages feeds, updates your interest profile, audits missed items, and refines screening strategy.
+      <strong>Adjustable Filters</strong><br>
+      Show the agent a story it missed and ask it to adjust your feeds or screening rules.
     </td>
     <td width="50%" valign="top">
       <p>
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/host-dark.svg">
-          <img alt="Full Ownership" src="docs/images/icons/host-light.svg" width="24" height="24">
+          <img alt="" src="docs/images/icons/host-light.svg" width="24" height="24">
         </picture>
       </p>
-      <strong>Full Ownership</strong><br>
-      Self-hosted, bring your own keys (BYOK), native local agent support, and cross-device sync across Windows, Android, and Linux.
+      <strong>Model Choice</strong><br>
+      Bring your own API key for screening. For research, use an agent on your host or a model API through OpenCode.
     </td>
   </tr>
 </table>
@@ -99,66 +97,66 @@ Host Rovin on Windows or Linux and read the same newspaper on Windows and Androi
 
 ### Your Personal Editor
 
-Rovin organizes information by depth of analysis across four distinct reading spaces:
+Start with the highlights, then open the brief or the original story for more context.
 
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
       <strong>Highlights</strong><br>
-      High-priority stories distilled from the day's stream—catch up on what matters in 3 minutes.
+      Skim the stories the agent picked for this edition.
     </td>
     <td width="50%" valign="top">
       <strong>Daily Brief</strong><br>
-      Agent-researched, cross-checked items linked to your context, complete with sources and reasoning.
+      See why a story might matter to your project and follow the links back to the sources.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>Opportunities</strong><br>
-      Technical shifts, research leads, and market changes tracked alongside counter-evidence and next questions.
+      Keep track of promising ideas, market shifts and questions worth another look.
     </td>
     <td width="50%" valign="top">
       <strong>News Feed</strong><br>
-      AI-screened candidates with instant switching to the full library, search, and dropped-item audits.
+      Browse the shortlist or switch to the full library to see what the first pass skipped.
     </td>
   </tr>
 </table>
 
-No brief is a dead end. Open the original article side by side, ask follow-up questions in the agent sidebar, add your own judgment, or tell it to re-check the story next week.
+On desktop, ask the agent questions in the sidebar as you read, or ask it to check the story again next week.
 
 <p align="center">
   <img alt="Asking Rovin to recheck two package mirrors in the morning" src="docs/images/desktop-chat-en.png" width="100%">
 </p>
 
-### A Newspaper That Evolves With You
+### Adjust Your Feeds and Preferences in Chat
 
-Rovin's agent is not just a chat box—it has native tools to operate the entire system:
+As your interests change, you can update your setup in chat. Rovin prompts you to confirm actions that need approval.
 
 - **Manage sources** — Discover RSS/Atom feeds, connect public JSON endpoints, and disable noisy or duplicate feeds.
-- **Calibrate screening** — Audit dropped items and refine screening criteria when important signals nearly slip through.
-- **Maintain living context** — Keep your *About Me* profile and workdesk notes up to date so the paper adapts as your priorities change.
+- **Review missed stories** — Check what the model skipped and adjust the rules for the next round.
+- **Update your project notes** — Record what you’re working on in *About Me* and keep research notes and open questions on the workdesk.
 
 ---
 
 ## How It Works
 
-Rovin separates **high-throughput screening** from **deep research**, assigning each layer to the right class of model.
+Screening and research run in two stages. You can choose a different model for each.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-en-dark.svg">
-    <img alt="Rovin System Architecture: Sources, Ingestion, Screening, Research Agent, Edition and Autonomous Loop" src="docs/images/architecture-en-light.svg" width="100%">
+    <img alt="Rovin System Architecture: Sources, Ingestion, Screening, Research Agent, Edition and Follow-ups" src="docs/images/architecture-en-light.svg" width="100%">
   </picture>
 </p>
 
-- **Lightweight models** (e.g., Qwen Flash, DeepSeek Flash) process thousands of candidate stories per day for relevance filtering, priority grading, and title translation.
-- **Research agents** (Codex, Claude Code, Cursor Agent, OpenCode) investigate the shortlist, check sources, write the briefing and plan follow-ups. They can also review articles the first pass dropped.
+- **A screening model** such as Qwen Flash filters stories by relevance, assigns priorities and can translate headlines.
+- **A research agent** can open the original articles, consult earlier notes, write a brief and review stories the first pass dropped.
 
 ---
 
 ## Bring Your Own Agent
 
-Rovin does not lock you into a single provider or require a separate AI subscription. Reuse the agent already installed on your host, or bring your own API keys:
+For research, use Codex, Claude Code or Cursor Agent already signed in on the host, or connect a model API through OpenCode.
 
 <p align="center">
   <picture>
@@ -167,7 +165,7 @@ Rovin does not lock you into a single provider or require a separate AI subscrip
   </picture>
 </p>
 
-Screening and research models are configured independently. You can also skip model setup entirely and use Rovin as a clean, self-hosted RSS reader.
+To read RSS without AI, skip model setup, enable collection and open **News Feed → All**.
 
 ---
 
@@ -175,7 +173,7 @@ Screening and research models are configured independently. You can also skip mo
 
 **Research on desktop. Read on mobile.**
 
-Rovin uses a clean **Host + Client** architecture. Every client connects to your chosen host and shares one news library, research notes, bookmarks, and chat history.
+Run the host on Windows or Linux. Connect your desktop and phone to the same host to access the same library, bookmarks and conversations.
 
 <p align="center">
   <img alt="Android dark mode: Daily Brief" src="docs/images/mobile-home-dark-en.png" width="38%">&nbsp;&nbsp;
@@ -194,7 +192,7 @@ Rovin uses a clean **Host + Client** architecture. Every client connects to your
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>
-      Always-on self-hosted background service. Ideal for home servers, NAS boxes, or cloud VMs.
+      Run a background service on a home server or VM to collect feeds and research stories on a schedule.
     </td>
   </tr>
 </table>
@@ -205,7 +203,7 @@ Connect over LAN or **Tailscale** without exposing ports to the public internet.
 
 ## Running Costs
 
-**Reading RSS feeds requires no paid model.** In our sample, screening 2,000 story groups a day with Qwen Flash cost about **$1 a month**. Adding four DeepSeek Flash research runs a day brought the estimated total to **$1.50–$2.00 a month**.
+**Reading RSS feeds without AI has no model costs.** We estimate **$1.50–$2.00 for 30 days** of screening 2,000 story groups a day with Qwen Flash and running four research sessions a day with DeepSeek Flash.
 
 <p align="center">
   <picture>
@@ -216,7 +214,7 @@ Connect over LAN or **Tailscale** without exposing ports to the public internet.
 
 <sub>USD estimates for 30 days based on December 2026 samples. Your provider’s rates, article length and cache hits affect the total. Extra chat, on-demand translation, external search and hosting are excluded. <a href="docs/faq.en.md#2-running-costs-and-resource-footprint">See the cost breakdown</a>.</sub>
 
-The built-in **Activity** view breaks down token usage across screening, automatic research, and chat, and lets you inspect or stop background runs at any time.
+The **Activity** view shows recent background runs and breaks down token usage by screening, scheduled research and chat.
 
 <details>
 <summary>View Activity & Usage Statistics on Windows and Android</summary>
@@ -239,8 +237,8 @@ Rovin stores your library on your own host. If you use cloud models, they receiv
 - **Self-hosted by default** — News, feeds, notes, bookmarks, and chats live on your host.
 - **Bring your own keys** — Protected by Windows DPAPI on desktop and `0600` file permissions on Linux.
 - **Separate contexts** — Screening uses candidate stories, prompts and a short interest summary. The research provider may also receive your *About Me* profile and notes.
-- **Explicit automation controls** — Automatic collection starts paused on fresh installs; every job can be paused or canceled anytime.
-- **Works without AI** — Ships with [20 starter public feeds](core/tools/radar/sources.json) so you can start reading immediately.
+- **Automatic collection** — Fresh installs start with collection paused. Scheduled follow-ups run independently of the news collection schedule.
+- **Starter feeds** — Enable collection to read articles from [20 public feeds](core/tools/radar/sources.json) without setting up a model.
 
 See [Data & Privacy](docs/privacy.en.md) for full details.
 
@@ -281,7 +279,7 @@ You can also edit `workspace/docs/ME.md` (About Me), `screening-profile.md` (int
 
 ### Let Your Agent Install It
 
-Rovin ships a dedicated agent runbook in [AGENTS.en.md](AGENTS.en.md). Hand this prompt to any computer-using agent:
+If your agent can operate this computer, ask it to follow the [installation runbook](AGENTS.en.md). Here’s a sample prompt.
 
 ```text
 Install Rovin for me.
@@ -303,11 +301,7 @@ for this machine. If an older installation exists, preserve all existing subscri
 
 ## Philosophy
 
-The internet has never lacked information. What is scarce is the ability to notice what actually matters to you.
-
-Rovin turns information gathering from an endless manual chore into a quiet background research process.
-
-**Let your agent read more, so you can read less.**
+When I open Rovin in the morning, I want to see a few stories that matter to the work in front of me. Every now and then, I hope one surprises me the way that IDE for lawyers did.
 
 ---
 

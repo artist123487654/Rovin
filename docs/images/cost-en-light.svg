@@ -28,5 +28,5 @@
   <text x="320" y="227" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#525252">20 feeds polled hourly</text><line x1="604" y1="180" x2="604" y2="226" stroke="#E5E7EB" stroke-width="1"/>
   <text x="620" y="188" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600" fill="#737373">Host Memory</text>
   <text x="620" y="209" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#111111">~43 MiB peak</text>
-  <text x="620" y="227" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#525252">Python host during screening</text>
+  <text x="620" y="227" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#525252">Simulated screening, host only</text>
 </svg>

@@ -30,22 +30,21 @@
 </p>
 
 <p align="center">
-  <img alt="Rovin 桌面端与移动端界面：今日重点、今日简报与潜在机会" src="docs/images/rovin.png" width="100%">
+  <img alt="Rovin 桌面端与移动端界面：今日重点、今日简报与潜在机会" src="docs/images/rovin.png" width="100%"><br>
+  <sub>Windows 和 Android 界面，截图使用示例数据。</sub>
 </p>
 
 ---
 
-开发文档编辑器时，你会想到去研究一款给律师用的 IDE 吗？Rovin 的作者原本没往这个方向想。Agent 在订阅中发现了这款工具，还结合编辑器的需求，指出了几条值得借鉴的技术思路。
+我在做文档编辑器的时候，Rovin 从订阅里挑出了一款律师用的 IDE，还建议我研究它的几种实现方式。我自己大概不会想到去搜法律软件。
 
-**Rovin 是一款自托管的 AI RSS 阅读器，内置个人研究 Agent。** 用自然语言告诉它你正在做什么。开启自动采集和研究后，它会从订阅的新闻、论文和开源项目动态中筛选线索，核对原文，整理每日简报，还可以定期回访未解决的问题。
+**Rovin 是一款自托管的 AI RSS 阅读器，内置个人研究 Agent。** 写下你想读什么，开启自动采集和初筛，Rovin 就会从订阅里挑出候选文章。研究 Agent 可以结合你正在做的项目，查阅原文、整理简报，或按约定的时间再查一次。
 
-**你不必事先知道该搜索什么，也能发现对自己有价值的信息。**
+**我做 Rovin，就是希望多碰到几次这样的发现。**
 
 ---
 
 ## 核心能力
-
-### 不止于订阅
 
 在 Windows 或 Linux 上运行主机，用 Windows 桌面端或 Android 客户端阅读同一份报纸。只想读 RSS 原文时，可以跳过模型配置。
 
@@ -59,7 +58,7 @@
         </picture>
       </p>
       <strong>主动发现</strong><br>
-      从数千条新闻、论文和开源动态中，发现与你的项目、研究和兴趣真正相关的线索，不靠死板的关键词规则。
+      用自己的话描述项目和兴趣，让模型从订阅的新闻、论文和开源动态里挑出相关线索。
     </td>
     <td width="50%" valign="top">
       <p>
@@ -69,7 +68,7 @@
         </picture>
       </p>
       <strong>深入研究</strong><br>
-      跨来源核实原文、关联历史事件、保留反证与出处，并对尚未解决的问题安排持续追踪。
+      让 Agent 对照几篇报道和过去的笔记，列出依据、相反的证据和尚未解决的问题。
     </td>
   </tr>
   <tr>
@@ -77,91 +76,91 @@
       <p>
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/adapt-dark.svg">
-          <img alt="持续适应" src="docs/images/icons/adapt-light.svg" width="24" height="24">
+          <img alt="" src="docs/images/icons/adapt-light.svg" width="24" height="24">
         </picture>
       </p>
-      <strong>持续适应</strong><br>
-      Agent 自主发现与管理信源、维护个人兴趣档案、复盘漏报并微调筛选策略。
+      <strong>调整偏好</strong><br>
+      告诉 Agent 哪些文章选得准、哪些漏了，请它调整订阅或初筛规则。
     </td>
     <td width="50%" valign="top">
       <p>
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/host-dark.svg">
-          <img alt="完全自主" src="docs/images/icons/host-light.svg" width="24" height="24">
+          <img alt="" src="docs/images/icons/host-light.svg" width="24" height="24">
         </picture>
       </p>
-      <strong>完全自主</strong><br>
-      自托管、自带模型密钥（BYOK）、原生接入本机 Agent、支持 Windows / Android / Linux 跨设备同步。
+      <strong>自选模型</strong><br>
+      初筛用自己的 API 密钥，研究可以接入主机上已有的 Agent，或通过 OpenCode 使用模型 API。
     </td>
   </tr>
 </table>
 
 > 如果你在跟踪一家 AI 芯片公司，可以请 Agent 同时留意下游云厂商的支出计划和上游封装厂的产能变化，记录支持和反驳你判断的证据，在下次财报前复查。
 
-[查看使用案例](docs/use-cases.md) · 从 119 条新闻到 3 条重点和 2 条值得继续研究的线索
+[查看使用案例](docs/use-cases.md) · 一次实测中，119 篇文章经过初筛和研究，生成了 3 条重点和 2 条待查线索。
 
 ### 你的私人编辑
 
-Rovin 把不同加工深度的信息组织为四个彼此独立的阅读空间，既保留深度编辑的节奏，也不丢失原始全貌：
+你可以先看今天的重点，想知道为什么入选，再去读简报和原文。
 
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
       <strong>今日重点</strong><br>
-      从海量信息中提炼出的高优先级头条，打开第一眼 3 分钟掌握今天最重要的事。
+      快速浏览这一期挑出的几条新闻。
     </td>
     <td width="50%" valign="top">
       <strong>今日简报</strong><br>
-      经 Agent 交叉核对、结合你个人背景整理的深度编辑内容，附原始出处与判断依据。
+      阅读 Agent 结合你的项目背景写下的分析，沿着出处回到原文。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>潜在机会</strong><br>
-      值得长期跟踪的技术拐点、研究方向与市场变化，连同反证和下一步要查的问题一起留下。
+      留下值得继续研究的技术变化、市场动向和下一步要查的问题。
     </td>
     <td width="50%" valign="top">
       <strong>初筛新闻</strong><br>
-      经 AI 初筛与去重后的候选列表，支持一键切换查看完整原库、按来源检索或复查漏网之鱼。
+      查看初筛保留的文章，或切换到全库，看看有哪些内容被跳过。
     </td>
   </tr>
 </table>
 
-每一条简报都不是终点。你可以直接打开原文对照阅读，在侧栏追问 Agent、补充自己的判断，或者随口让它「三天后再查一次进展」。
+在桌面端，你可以边读原文边在侧栏追问 Agent，或者让它「三天后再查一次进展」。
 
 <p align="center">
   <img alt="Rovin 桌面端：文章阅读与右侧 Agent 核对来源、安排定时跟进" src="docs/images/desktop-chat.png" width="100%">
 </p>
 
-### 一份不断演化的报纸
+### 在对话里调整订阅和偏好
 
-Rovin 里的 Agent 不只是一个聊天窗口，它拥有管理整套信息系统的原生工具：
+当你的关注点变了，可以在对话里请 Agent 做这些调整。需要审批的操作会提示你确认。
 
-- **自主管理信源** — 发现网站的 RSS / Atom 订阅，接入公开 JSON 接口，停用低质或重复转载的来源。
-- **持续校准筛选** — 抽查被初筛过滤掉的条目，发现漏报后自动调整兴趣摘要和筛选侧重。
-- **沉淀长期记忆** — 维护你的「关于我」与工作台研究笔记，当你的项目上线或方向切换时，报纸内容随之变化。
+- **管理信源** — 查找网站的 RSS / Atom 订阅，接入公开 JSON 接口，停用经常重复报道的来源。
+- **复查初筛** — 抽查被过滤的文章，找出漏选的原因，再调整兴趣摘要或初筛提示词。
+- **更新项目背景** — 把项目近况写入「关于我」，在工作台记下研究进展和下次要查的问题。
 
 ---
 
 ## 工作原理
 
-Rovin 采用**双层模型分工架构**：把「高吞吐初筛」和「深度研究编辑」拆开，让不同层级的模型各司其职。
+初筛和研究分两步进行，可以分别选择模型。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-zh-dark.svg">
-    <img alt="Rovin 工作流架构：信息来源、采集去重、轻量初筛、研究 Agent、每日报纸与自主运行闭环" src="docs/images/architecture-zh-light.svg" width="100%">
+    <img alt="Rovin 工作流架构：信息来源、采集去重、轻量初筛、研究 Agent、每日报纸与定时跟进" src="docs/images/architecture-zh-light.svg" width="100%">
   </picture>
 </p>
 
-- **轻量模型**（如 Qwen Flash、DeepSeek Flash 等）负责每天处理数千条原始新闻，完成相关性过滤、优先级分级与外文标题翻译。
-- **研究 Agent**（如 Codex、Claude Code、Cursor Agent、OpenCode 等）重点查证初筛保留的候选，关联历史、撰写简报、安排后续追踪，也可以回看被过滤的条目。
+- **初筛模型**（如 Qwen Flash）按你的兴趣筛选候选文章、标注优先级，也可以翻译标题。
+- **研究 Agent** 可以打开候选文章的原文，结合历史记录撰写简报，也能回看被过滤的条目。
 
 ---
 
 ## 自带模型与 Agent
 
-Rovin 不绑定任何单一模型厂商，也不要求购买额外订阅。你可以直接复用电脑或服务器上已有的 Agent，或填写自己的 API 密钥：
+研究可以复用主机上已登录的 Codex、Claude Code 或 Cursor Agent，也可以通过 OpenCode 接入模型 API。
 
 <p align="center">
   <picture>
@@ -170,7 +169,7 @@ Rovin 不绑定任何单一模型厂商，也不要求购买额外订阅。你�
   </picture>
 </p>
 
-初筛模型与研究 Agent 完全独立配置。你也可以**暂不配置任何模型**，直接把 Rovin 当作一款干净、支持多端同步的本地 RSS 阅读器使用。
+只想读 RSS 原文时，可以跳过模型配置，开启采集后在「初筛新闻 → 全库」阅读。
 
 ---
 
@@ -178,7 +177,7 @@ Rovin 不绑定任何单一模型厂商，也不要求购买额外订阅。你�
 
 **在电脑上深入研究，在手机上随时阅读。**
 
-Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所有客户端连接到你自己的主机，实时共享同一份新闻库、研究笔记、收藏与对话记录。
+在 Windows 或 Linux 上运行主机。电脑和手机连接同一台主机，就能访问同一份新闻库、收藏和对话记录。
 
 <p align="center">
   <img alt="Android 深色模式：今日简报" src="docs/images/mobile-home-dark.png" width="38%">&nbsp;&nbsp;
@@ -197,7 +196,7 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
     </td>
     <td width="33%" valign="top">
       <strong>Linux 主机</strong><br>
-      24 小时常驻自托管服务。适合部署在家庭服务器、NAS 或云主机，全天候采集与研究。
+      可在家庭服务器或云主机上作为后台服务运行，按你设置的时间采集和研究。
     </td>
   </tr>
 </table>
@@ -208,7 +207,7 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
 
 ## 运行成本
 
-**每天处理数千条信息，每月只需十几元模型费用。**
+**只读 RSS 原文没有模型费用。** 按每天用 Qwen Flash 初筛 2,000 组新闻、用 DeepSeek Flash 研究 4 轮估算，30 天模型费用约 **¥11–15**。
 
 <p align="center">
   <picture>
@@ -219,7 +218,7 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
 
 <sub>按 2026 年 12 月小样本测算，实际费用取决于模型定价、文章长度、研究频率与缓存命中率；不含额外对话、翻译、搜索工具与服务器费用。详见 [常见问题与费用说明](docs/faq.md#2-运行成本与资源占用)。</sub>
 
-应用内自带**运行统计**面板，按初筛、自动研究、对话分别记录 Token 用量与近期后台任务，随时可查、随时可停。
+在**运行统计**里可以分别查看初筛、自动研究和对话的 Token 用量，以及近期后台任务。
 
 <details>
 <summary>查看桌面端与移动端的「运行统计」界面</summary>
@@ -242,8 +241,8 @@ Rovin 把新闻库保存在你的主机上。使用云模型时，相关内容�
 - **数据留在你的主机上** — 新闻库、订阅表、个人笔记、收藏与对话全部保存在你指定的主机目录。
 - **自主选择模型与密钥** — 密钥在 Windows 使用系统 DPAPI 加密保护，Linux 严格限定 `0600` 文件权限。
 - **初筛与研究分开** — 初筛模型接收候选新闻、提示词与简短的兴趣摘要。研究 Agent 使用的模型还可能读到「关于我」和研究笔记。
-- **自动化完全可控** — 新装默认暂停自动采集，所有采集、初筛、研究与定时计划均可随时暂停或取消。
-- **零门槛起步** — 内置 [20 个高质量公开来源](core/tools/radar/sources.json)，无需配置模型也能立刻开始阅读。
+- **自动采集** — 新装默认暂停。新闻采集和单独安排的定时跟进分开管理。
+- **内置订阅** — 预置 [20 个公开来源](core/tools/radar/sources.json)，开启采集后即可阅读原文。
 
 详细的数据流向与权限边界说明见 [数据与隐私](docs/privacy.md)。
 
@@ -284,7 +283,7 @@ Rovin 把新闻库保存在你的主机上。使用云模型时，相关内容�
 
 ### 让 Agent 帮你安装
 
-Rovin 为能操作电脑的 AI Agent 准备了完整的执行手册 [AGENTS.md](AGENTS.md)。直接把下面这段话发给你的 Agent 即可自动完成安装、保留旧数据并验证连接：
+如果你的 Agent 能操作这台电脑，可以请它参照 [AGENTS.md](AGENTS.md) 安装和验证连接。把下面这段话发给它。
 
 ```text
 帮我安装 Rovin。
@@ -308,11 +307,7 @@ Rovin 为能操作电脑的 AI Agent 准备了完整的执行手册 [AGENTS.md](
 
 ## 理念
 
-互联网从来不缺少信息，缺少的是在合适的时间发现与自己有关的信息的能力。
-
-Rovin 希望把信息获取从一项不断消耗注意力的体力活，变成一个在后台安静运转的研究过程。
-
-**让 Agent 阅读更多，让你阅读更少。把时间留给真正值得思考的事。**
+我希望早上打开 Rovin 时，能看到几条跟手头的事有关的消息，偶尔还能遇到一点意外之喜。
 
 ---
 

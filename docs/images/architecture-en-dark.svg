@@ -40,7 +40,7 @@
   <text x="754" y="116" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#6E7681">05</text>
   <text x="754" y="138" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">EDITION</text>
   <text x="754" y="160" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">Daily newspaper</text>
-  <text x="754" y="177" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">Desktop · Mobile sync</text>
+  <text x="754" y="177" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">Desktop · Android</text>
 
   <!-- Context upward arrows into Step 03 and Step 04 -->
   <line x1="460" y1="230" x2="460" y2="198" stroke="#8B949E" stroke-width="1.3" stroke-dasharray="3,3"/>
@@ -59,8 +59,8 @@
   <text x="44" y="282" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">Screening uses a short list of interests. The research agent can also read About Me and your workdesk notes.</text>
 
   <!-- Autonomous Loop Header -->
-  <text x="28" y="336" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">Research Agent · Autonomous Loop</text>
-  <text x="892" y="336" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">↺ Feeds back into sources &amp; screening</text>
+  <text x="28" y="336" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">Research Agent Tools</text>
+  <text x="892" y="336" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">↺ Update feeds and filters</text>
 
   <!-- 2x2 Autonomous Cards -->
   

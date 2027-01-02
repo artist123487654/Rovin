@@ -1,6 +1,6 @@
 # Rovin
 
-> Rovin is an open-source, self-hosted AI RSS reader and personal research agent. It filters news using natural language preferences, checks original sources and prepares personalized daily briefings.
+> Rovin is an open-source, self-hosted AI RSS reader and personal research agent. It screens feeds using natural language preferences. The agent can check original sources, prepare personalized briefings and schedule follow-ups.
 
 Host the library on Windows or Linux. Windows includes a desktop client and a host. Android is a client and needs a running host. Linux runs the host service. The interface and host output support English and Simplified Chinese.
 

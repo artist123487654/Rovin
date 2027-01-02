@@ -3,7 +3,7 @@
 
   <!-- Header -->
   <text x="28" y="38" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" font-weight="800" letter-spacing="0.4" fill="#F0F6FC">ROVIN 工作流架构</text>
-  <text x="28" y="59" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" fill="#8B949E">轻量模型高吞吐初筛 + 研究 Agent 深度核查的双层闭环</text>
+  <text x="28" y="59" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" fill="#8B949E">轻量模型先筛选文章，研究 Agent 再查阅原文、整理简报</text>
   <line x1="28" y1="74" x2="892" y2="74" stroke="#21262D" stroke-width="1"/>
 
   <!-- 5-step horizontal pipeline -->
@@ -40,7 +40,7 @@
   <text x="754" y="116" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#6E7681">05</text>
   <text x="754" y="138" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">每日报纸</text>
   <text x="754" y="160" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#8B949E">重点 · 简报 · 机会</text>
-  <text x="754" y="177" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">跨端同步与追问</text>
+  <text x="754" y="177" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">电脑与手机阅读</text>
 
   <!-- Context upward arrows into Step 03 and Step 04 -->
   <line x1="460" y1="230" x2="460" y2="198" stroke="#8B949E" stroke-width="1.3" stroke-dasharray="3,3"/>
@@ -55,21 +55,21 @@
   <rect x="28" y="230" width="864" height="72" rx="8" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
   <text x="44" y="257" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">个人上下文</text>
   <rect x="768" y="241" width="108" height="22" rx="11" fill="#F0F6FC"/>
-  <text x="822" y="256" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#0D1117">隐私分层注入</text>
+  <text x="822" y="256" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#0D1117">按任务使用资料</text>
   <text x="44" y="282" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">关于我 · 初筛兴趣摘要 · 历史研究笔记 —— 初筛仅接收简短兴趣摘要，研究 Agent 按需读取完整背景。</text>
 
   <!-- Autonomous Loop Header -->
-  <text x="28" y="336" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">研究 Agent · 自主运行闭环</text>
-  <text x="892" y="336" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">↺ 反哺信源与初筛规则</text>
+  <text x="28" y="336" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#F0F6FC">研究 Agent 可以做什么</text>
+  <text x="892" y="336" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#6E7681">↺ 调整信源与初筛规则</text>
 
   <!-- 2x2 Autonomous Cards -->
   
   <rect x="28" y="354" width="422" height="58" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
   <text x="44" y="378" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#F0F6FC">信源发现与维护</text>
-  <text x="44" y="398" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">自动发现新订阅，停用重复或失效来源</text>
+  <text x="44" y="398" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">查找网站订阅，停用重复或失效的来源</text>
   <rect x="470" y="354" width="422" height="58" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
   <text x="486" y="378" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#F0F6FC">筛选策略校准</text>
-  <text x="486" y="398" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">抽查被过滤条目，持续修正初筛侧重</text>
+  <text x="486" y="398" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">抽查被过滤条目，调整初筛规则</text>
   <rect x="28" y="424" width="422" height="58" rx="8" fill="#161B22" stroke="#30363D" stroke-width="1"/>
   <text x="44" y="448" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#F0F6FC">定时持续追踪</text>
   <text x="44" y="468" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#8B949E">对未决问题安排单次或周期性复查</text>

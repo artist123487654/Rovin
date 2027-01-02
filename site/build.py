@@ -50,10 +50,10 @@ PAGES = {
     'changelog': ('更新记录', 'Changelog'),
 }
 DESCRIPTIONS = {
-    '': ('Rovin 是开源、自托管的 AI RSS 阅读器。根据你的项目筛选新闻、核对原文，跟进值得研究的线索。支持 Windows、Android 和 Linux 主机。',
+    '': ('Rovin 是开源、自托管的 AI RSS 阅读器。按兴趣筛选新闻，让研究 Agent 查阅原文、整理简报。主机运行在 Windows 或 Linux 上，支持 Android 客户端。',
          'Rovin is an open-source, self-hosted AI RSS reader. Filter news by your interests, check original sources and schedule follow-ups on Windows or Linux. Read on Android.'),
-    'use-cases': ('从法律软件到桌面应用的写入测试，看看 Rovin 如何把订阅中的新闻和手头的项目联系起来。',
-                  'How a document editor led to a legal IDE and how a test reader turned a news story into a 24-hour check for a desktop app.'),
+    'use-cases': ('一款律师用的 IDE 给文档编辑器开发者带来灵感，一篇新闻引出一项测试建议。看看 Rovin 如何把订阅内容和手头的项目联系起来。',
+                  'How an IDE for lawyers gave me ideas for a document editor, and how a news story inspired a test plan.'),
     'install': ('在 Windows 或 Linux 上部署 Rovin 主机，连接 Android 客户端，升级并备份你的数据。',
                 'Install a Rovin host on Linux or Windows, connect Android, and back up and upgrade your RSS library.'),
     'guide': ('设置 RSS 订阅、初筛兴趣和模型，用对话和定时任务跟进研究。',
@@ -131,7 +131,7 @@ def home(en):
         f'<button class="view" type="button" aria-pressed="{str(i == 0).lower()}" data-image="{BASE}images/{name}{suffix}.png">{icon(key)}{labels[i]}</button>'
         for i, (key, name) in enumerate([('paper','rovin'), ('chat','desktop-chat'), ('stats','desktop-stats')]))
     platforms = [
-        ('Windows', 'x64 · EXE', t('桌面端内置主机，安装后即可在本机阅读。安装包尚未签名。', 'Includes the desktop app and host. The Windows installer is unsigned.')),
+        ('Windows', 'x64 · EXE', t('桌面端内置主机。Windows 安装包尚未签名。', 'Includes the desktop app and host. The Windows installer is unsigned.')),
         ('Android', 'APK', t('连接 Windows 或 Linux 主机，和电脑共用同一份报纸。', 'Connect to your Windows or Linux host to read the same edition on your phone.')),
         (t('Linux 主机','Linux host'), 'TAR.GZ', t('在家用服务器或云主机上运行后台服务，供电脑和手机连接。', 'Run the background service on a home server or VM for your desktop and phone.')),
     ]
@@ -142,7 +142,7 @@ def home(en):
     <section class="hero">
       <a class="edition" href="{GH}/releases/tag/{TAG}"><span></span> {TAG.replace('-beta',' Beta')} {icon('arrow')}</a>
       <h1>{t('一份每天<em>为你</em><span>重新编辑的报纸。</span>','A daily paper, edited <em>for you.</em>')}</h1>
-      <p>{t('Rovin 是一款开源、自托管的 AI RSS 阅读器。告诉它你在做什么，它会帮你筛选新闻、查阅原文，持续追踪与你的项目有关的线索。','Rovin is a self-hosted AI RSS reader. Tell it what you’re working on and it will filter your feeds, check sources and follow up on leads for you.')}</p>
+      <p>{t('Rovin 是一款开源、自托管的 AI RSS 阅读器。写下你关心的问题，让它从订阅里挑出相关文章。研究 Agent 可以查阅原文、整理简报，过几天再查一次进展。','Rovin is a self-hosted AI RSS reader. Describe what you’re working on to filter your feeds. Ask the research agent to check sources, write a brief or revisit a story next week.')}</p>
       <div class="actions"><a class="button" href="#download">{icon('download')}{t('下载 Rovin','Download Rovin')}</a>
         <a class="button secondary" href="{GH}">{icon('github')}{t('查看源码','View on GitHub')}</a></div>
     </section>
@@ -157,15 +157,15 @@ def home(en):
       <article>
         <p class="kicker">{t('编辑部手记','From the editor')}</p>
         <h2>{t('有些线索，搜之前想不到。','What would you never think to search for?')}</h2>
-        <p>{t('开发文档编辑器时，Rovin 的作者在订阅里遇到了一款为律师设计的 IDE。是 Rovin 把这两个项目联系起来，指出了值得进一步研究的技术思路。','While building a document editor, Rovin’s developer got an unexpected lead. The agent spotted an IDE for lawyers in the feeds and suggested technical approaches to study for the editor.')}</p>
-        <a class="textlink" href="{home_url}use-cases/">{t('看两次发现的经过','Read the two case studies')}{icon('arrow')}</a>
+        <p>{t('开发文档编辑器时，我没想过去看律师用的 IDE。后来 Rovin 在订阅里发现了一款，还建议我研究它的几种实现方式。','While I was building a document editor, Rovin spotted an IDE for lawyers in my feeds and suggested technical ideas I could borrow. I’d never thought to look at legal software.')}</p>
+        <a class="textlink" href="{home_url}use-cases/">{t('看看 Rovin 找到了什么','See what Rovin found')}{icon('arrow')}</a>
       </article>
       <div class="process">
         <h3>{t('写下你关心的问题','Describe your interests')}</h3>
         <p>{t('用几句话告诉初筛模型你想读什么。更具体的项目背景可以另写在「关于我」里，留给研究 Agent。','Set filtering preferences in plain language. Give your research agent richer project context in About Me.')}</p>
         <h3>{t('回到原文，核对证据','Check the evidence')}</h3>
         <p>{t('初筛模型选出候选报道，研究 Agent 可以查阅原文，对照历史笔记，列出与你的判断相反的证据。','A screening model shortlists articles. The agent can read the originals, compare them with past notes and flag counterevidence.')}</p>
-        <h3>{t('让下一期回答新的问题','Keep a question open')}</h3>
+        <h3>{t('约个时间再查进展','Keep a question open')}</h3>
         <p>{t('在对话里让 Agent 寻找新信源、复查漏选条目，或约定下周再看某个项目有没有发布新版。','In chat, ask the agent to find new sources, review missed articles or check next week for a new release.')}</p>
       </div>
     </section>
