@@ -225,6 +225,7 @@ def webpage(en, page):
 <title>{escape(title)}</title>
 <meta name="description" content="{escape(desc)}">
 <meta name="theme-color" content="#fcfbf7">
+{'<meta name="google-site-verification" content="i0BK1_Nj-l4AFommnF9VEK-Vtl2uxvGQvgeWh-0Gibo">' if not page and not en else ''}
 <link rel="canonical" href="{current}">
 <link rel="alternate" hreflang="zh-CN" href="{ORIGIN + route(False,page)}">
 <link rel="alternate" hreflang="en" href="{ORIGIN + route(True,page)}">
