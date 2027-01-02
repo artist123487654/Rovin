@@ -187,10 +187,76 @@ type BackgroundTurn = {
   };
 };
 
+type ScreeningRun = {
+  id: number;
+  started_at: string;
+  finished_at: string;
+  model: string;
+  scanned_groups: number;
+  kept_groups: number;
+  dropped_groups: number;
+  urgent_groups: number;
+  batches_ok: number;
+  batches_failed: number;
+  prompt_tokens: number;
+  cached_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  wake_triggered: number;
+  failed: boolean;
+  http: string | null;
+};
+
+type Task = { started: number } & (
+  | { kind: "screen"; run: ScreeningRun; turn?: never }
+  | { kind: "auto"; turn: BackgroundTurn; run?: never }
+);
+const taskDate: Intl.DateTimeFormatOptions = {
+  timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+};
+const activeTurn = (turn: BackgroundTurn) => ["queued", "running"].includes(turn.status);
+const taskOrder = ({ turn, started }: Task) =>
+  turn && activeTurn(turn) ? Number.MAX_SAFE_INTEGER : started;
+
+function recentTasks(turns: BackgroundTurn[], screenings: ScreeningRun[] = []) {
+  const tasks: Task[] = [];
+  for (const turn of turns.slice().reverse()) {
+    tasks.push({ kind: "auto", started: turn.activity.started || 0, turn });
+  }
+  for (const run of screenings) {
+    tasks.push({ kind: "screen", started: Date.parse(run.started_at) || 0, run });
+  }
+  return tasks.sort((a, b) => taskOrder(b) - taskOrder(a));
+}
+
+function ScreeningDetails({ run }: { run: ScreeningRun }) {
+  const { t, formatNumber: n } = useI18n();
+  return <div className="screening-details">
+    <div>
+      {t("stats.screenBreakdown", { dropped: n(run.dropped_groups), urgent: n(run.urgent_groups) })}
+      {run.wake_triggered ? " · " + t("stats.wokeAgent") : null}
+    </div>
+    <div>
+      {t("stats.ok", { count: n(run.batches_ok) })} · {" "}
+      <span className={run.failed ? "error" : ""}>
+        {t("stats.failedBatches", { count: n(run.batches_failed) })}
+        {run.http && " · HTTP " + run.http}
+      </span>
+    </div>
+    <div>{t("stats.runTokens", {
+      input: n(run.prompt_tokens), cached: n(run.cached_tokens), output: n(run.completion_tokens),
+      total: n(run.total_tokens || run.prompt_tokens + run.completion_tokens),
+    })}</div>
+  </div>;
+}
+
 function BackgroundTasks({ rev }: { rev: number }) {
-  const { t, isEn, formatDateTime } = useI18n();
+  const { t, isEn, formatDate, formatNumber } = useI18n();
   const [open, expand] = useState(false);
-  const [rows, setRows] = useState<BackgroundTurn[]>();
+  const [rows, setRows] = useState<Task[]>();
+  const [kind, filter] = useState<"all" | Task["kind"]>("all");
+  const [limit, setLimit] = useState(8);
   const [error, fail] = useState("");
   const [stopping, stop] = useState<number>();
   const [refresh, reload] = useState(0);
@@ -200,11 +266,11 @@ function BackgroundTasks({ rev }: { rev: number }) {
     let timer: number;
     async function load() {
       try {
-        const { turns } = await control("automation");
+        const { turns, screenings } = await control("automation", { screenings: true });
         if (!live) return;
-        setRows(turns.reverse());
+        setRows(recentTasks(turns, screenings));
         fail("");
-        if (turns.some((r: BackgroundTurn) => ["queued", "running"].includes(r.status))) {
+        if (turns.some(activeTurn)) {
           timer = window.setTimeout(load, 2000);
         }
       } catch (e) {
@@ -232,36 +298,77 @@ function BackgroundTasks({ rev }: { rev: number }) {
     running: t("chat.status.running"), failed: t("chat.status.failed"),
     cancelled: t("chat.status.cancelled"), interrupted: t("chat.status.interrupted"),
   };
+  const visible = rows?.filter(row => kind === "all" || row.kind === kind);
   return (
-    <details className="usage background-tasks" onToggle={e => expand(e.currentTarget.open)}>
+    <details className="usage background-tasks" onToggle={e => {
+      if (e.target === e.currentTarget) expand(e.currentTarget.open);
+    }}>
       <summary><b>{t("stats.jobs")}</b> <ChevronDown className="fold-arrow" /></summary>
       {error && <p className="error">{error} <button onClick={() => reload(n => n + 1)}>{t("common.retry")}</button></p>}
-      {!error && rows?.length === 0 && <p>{t("stats.noJobs")}</p>}
-      {open && rows?.map(({id, source, status, reply, prompt, activity: a}) => {
-        const running = status === "running";
-        const model = a.model === NATIVE_DEFAULT_MODEL ? t("settings.models.nativeDefault") : a.model;
-        const tools = Object.values(a.tools || {});
-        return <div className="job-row" key={id}>
+      {!error && !rows && <p>{t("common.loading")}</p>}
+      {rows && (kind !== "all" || rows.some(row => row.kind === "screen")) &&
+        <div className="job-filters" role="group" aria-label={t("stats.jobs")}>
+          {(["all", "screen", "auto"] as const).map(value =>
+            <button key={value} aria-pressed={kind === value} onClick={() => { filter(value); setLimit(8); }}>
+              {t(value === "all" ? "stats.allTasks" : value === "screen" ? "stats.screen" : "stats.auto")}
+            </button>)}
+        </div>}
+      {!error && visible?.length === 0 && <p>{t("stats.noJobs")}</p>}
+      {open && visible?.slice(0, limit).map(({ kind, started, run, turn }) => {
+        const activity = turn?.activity;
+        const model = run?.model || (activity?.model === NATIVE_DEFAULT_MODEL
+          ? t("settings.models.nativeDefault") : activity?.model);
+        const elapsed = run ? Date.parse(run.finished_at) - started : activity?.elapsed;
+        const tools = Object.values(activity?.tools || {});
+        const running = turn?.status === "running";
+        const retry = running && activity?.retry;
+        const wake = turn && t(turn.source === "radar" ? "chat.wake.radar"
+          : turn.source === "event" ? "chat.wake.event" : "chat.wake.schedule");
+        let result: string;
+        if (run) {
+          result = t("stats.screenResult", {
+            scanned: formatNumber(run.scanned_groups), kept: formatNumber(run.kept_groups),
+          });
+        } else if (retry) {
+          result = [retry.http && "HTTP " + retry.http, t("stats.retrying", { count: retry.count })]
+            .filter(Boolean).join(" · ");
+        } else {
+          result = [wake, states[turn.status]].join(" · ");
+        }
+        return <div className="job-row" key={kind + (run ?? turn).id}>
           <details>
             <summary>
-              <b>{t(source === "radar" ? "chat.wake.radar" : source === "event" ? "chat.wake.event" : "chat.wake.schedule")}</b>
-              <time>{a.started ? formatDateTime(new Date(a.started).toISOString()) : "—"}</time>
-              <span className="job-model" title={model}>{model || "—"}</span>
-              <span className={status === "failed" ? "error" : ""}>
-                {running && a.retry ? [a.retry.http && "HTTP " + a.retry.http, t("stats.retrying", {count:a.retry.count})].filter(Boolean).join(" · ") : states[status]}
+              <time title={started ? formatDate(started, { ...taskDate, year: "numeric" }) : undefined}>
+                {started ? formatDate(started, taskDate) : "—"}
+              </time>
+              <b>{t(run ? "stats.screen" : "stats.auto")}</b>
+              <span className="job-result">
+                {run?.failed ? <span className="error">{t(run.scanned_groups ? "stats.partialFailure" : "stats.screenFailed")}</span>
+                  : <span className={turn?.status === "failed" ? "error" : ""}>{result}</span>}
               </span>
-              <span className="job-time">{running && a.started ? <RunningTime start={a.started} /> : a.elapsed != null ? duration(a.elapsed,isEn) : "—"}</span>
+              <span className="job-model" title={model}>{model || "—"}</span>
+              <span className="job-time">{running && started ? <RunningTime start={started} />
+                : elapsed != null && elapsed >= 0 && started ? duration(elapsed,isEn) : "—"}</span>
               <ChevronDown className="fold-arrow" />
             </summary>
-            <p>{prompt}</p>
-            {tools.length > 0 && <WorkLog items={tools} turnStatus={status} />}
-            {reply && <p className="job-reply">{localReply(reply, a.systemNotes, (key, language) => translate(key, undefined, language))}</p>}
+            {run && <>
+              {run.failed && run.scanned_groups > 0 && <div>{result}</div>}
+              <ScreeningDetails run={run} />
+            </>}
+            {turn && <>
+              <p>{turn.prompt}</p>
+              {tools.length > 0 && <WorkLog items={tools} turnStatus={turn.status} />}
+              {turn.reply && <p className="job-reply">{localReply(turn.reply, turn.activity.systemNotes, (key, language) => translate(key, undefined, language))}</p>}
+            </>}
           </details>
-          {(running || status === "queued") && <button disabled={stopping === id} onClick={() => cancel(id)}>
-            {t(stopping === id ? "chat.stop.stopping" : "chat.stop.label")}
+          {turn && activeTurn(turn) && <button disabled={stopping === turn.id} onClick={() => cancel(turn.id)}>
+            {t(stopping === turn.id ? "chat.stop.stopping" : "chat.stop.label")}
           </button>}
         </div>;
       })}
+      {visible && visible.length > limit && <button className="more-tasks" onClick={() => setLimit(limit + 8)}>
+        {t("stats.moreTasks")}
+      </button>}
     </details>
   );
 }

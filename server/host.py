@@ -83,6 +83,35 @@ def week(end):
     return {"days":[{"date":d,"values":counts.get(d,[0,0,0])} for d in days]}
 
 
+def recent_screenings():
+    """One entry per recorded run. Never send raw provider errors or prompts."""
+    import sqlite3
+    from contextlib import closing
+    path = HOME / "radar.db"
+    if not path.exists():
+        return []
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute("""
+            SELECT id, started_at, finished_at, model, scanned_groups, kept_groups,
+                   dropped_groups, urgent_groups, batches_ok, batches_failed,
+                   prompt_tokens, cached_tokens, completion_tokens, total_tokens,
+                   wake_triggered, error
+            FROM triage_runs
+            WHERE scanned_groups > 0 OR batches_ok > 0 OR batches_failed > 0 OR error <> ''
+            ORDER BY started_at DESC, id DESC LIMIT 60
+        """)
+        results = []
+        for row in rows:
+            run = dict(row)
+            error = run.pop("error")
+            match = re.search(r"\bHTTP\s+([45]\d\d)\b", error)
+            run["http"] = match[1] if match else None
+            run["failed"] = bool(run["batches_failed"] or error)
+            results.append(run)
+        return results
+
+
 def control(action, payload):
     if action == "schedule":
         from core.tools.radar.triage import schedule
@@ -134,7 +163,10 @@ def control(action, payload):
     if action == "automation":
         if "stop" in payload:
             jobs.stop(jobs.AUTOMATION, payload["stop"])
-        return {"turns": jobs.history(jobs.AUTOMATION, payload.get("before"))}
+        result = {"turns": jobs.history(jobs.AUTOMATION, payload.get("before"))}
+        if payload.get("screenings") is True:
+            result["screenings"] = recent_screenings()
+        return result
     if action == "threads":
         return jobs.thread_list()
     if action == "thread":

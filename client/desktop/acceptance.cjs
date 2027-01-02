@@ -68,6 +68,14 @@ const threads = [
 ];
 const languageWrites = [];
 const translations = [];
+let legacyAutomation = false;
+const screening = {
+  id: 1, model: "qwen-flash", started_at: "2026-12-29T18:00:00+08:00",
+  finished_at: "2026-12-29T18:00:14+08:00", batches_ok: 2, batches_failed: 0,
+  scanned_groups: 86, kept_groups: 12, dropped_groups: 74, urgent_groups: 1,
+  prompt_tokens: 9900, cached_tokens: 4900, completion_tokens: 800, total_tokens: 10700,
+  wake_triggered: 1, failed: false, http: null,
+};
 async function serve(remote) {
   let contentLanguage = "zh";
   const items = [
@@ -125,6 +133,30 @@ async function serve(remote) {
           brief: "江面起雾时，渡轮会临时停航。",
           opportunities: [],
           date: "2026-12-29",
+          stats: {
+            sources: [], fetched_groups: 118, kept_groups: 12, selected_groups: 3,
+            selected_kept_groups: 3, prompt_tokens: 9900, completion_tokens: 800,
+            cached_tokens: 4900, batches_ok: 3, batches_failed: 1,
+          },
+        },
+        "control/week": { days: Array.from({length:7}, (_, i) => ({
+          date: "2026-12-" + (23 + i), values: [94 + i * 4, 12, 3],
+        })) },
+        "control/automation": {
+          turns: [{
+            id: 1, source: "radar", status: "done", prompt: "Review new stories", reply: "Reviewed.",
+            activity: {started: Date.parse("2026-12-29T18:01:00+08:00"), elapsed: 83000, model: "deepseek-flash"},
+          }],
+          screenings: !data.screenings || legacyAutomation ? undefined : [
+            {...screening, id: 3, started_at: "2026-12-29T19:00:00+08:00",
+              finished_at: "2026-12-29T19:00:09+08:00", scanned_groups: 32, kept_groups: 0,
+              dropped_groups: 32, urgent_groups: 0, batches_ok: 1, wake_triggered: 0},
+            screening,
+            {...screening, id: 2, started_at: "2026-12-29T17:00:00+08:00",
+              finished_at: "2026-12-29T17:00:02+08:00", scanned_groups: 0, kept_groups: 0,
+              dropped_groups: 0, urgent_groups: 0, batches_ok: 0, batches_failed: 1,
+              failed: true, http: "429", wake_triggered: 0},
+          ],
         },
         news: { items: url.searchParams.get("date") === "2026-12-28" ? [] : matches, total: matches.length, sources: [] },
         "control/config": {
@@ -240,11 +272,29 @@ async function run(win) {
     await shot("01c-calendar");
     await click(".calendar button", "今天");
     await has("还没有新机会");
+    await click('[title="运行统计"]');
+    await click(".background-tasks > summary");
+    await has("保留 0 组");
+    const taskLabels = "[...document.querySelectorAll('.job-row summary > b')].map(el => el.textContent)";
+    assert.deepEqual(await js(taskLabels), ["初筛", "自动研究", "初筛", "初筛"]);
+    await click(".job-row summary", "保留 12 组");
+    await has("已触发研究");
+    await js("document.querySelector('.background-tasks').scrollIntoView({block:'center'})");
+    await shot("01d-tasks");
+    await click(".job-filters button", "初筛");
+    assert.deepEqual(await js(taskLabels), ["初筛", "初筛", "初筛"]);
+    await click(".job-row summary", "初筛失败");
+    await has("HTTP 429");
+    await click(".job-filters button", "自动研究");
+    assert.deepEqual(await js(taskLabels), ["自动研究"]);
+    await click(".job-row summary", "已完成");
+    await has("Reviewed.");
     await click(".section-links button", "初筛新闻");
     await wait("document.querySelectorAll('.wire .result').length===6");
     await shot("02-wire");
     await click(".wire .result", "夜航");
     await has("岸边灯光");
+    assert.equal(await js("getComputedStyle(document.querySelector('.reader:not([hidden]) .choice .trigger')).borderWidth"), "0px");
     await shot("03-article");
     await key("F");
     await shot("04-focus");
@@ -427,6 +477,18 @@ async function run(win) {
     await has("岸边灯光");
     assert.equal(translations.length, 1);
     await shot("24-original");
+    await click('[title="Activity"]');
+    await click(".background-tasks > summary");
+    await has("Screened 86 · Kept 12");
+    await js("document.querySelector('.background-tasks').style.maxWidth='460px'");
+    await js("document.querySelector('.background-tasks').scrollIntoView({block:'center'})");
+    await wait("[...document.querySelectorAll('.job-row')].every(el=>el.scrollWidth<=el.clientWidth)");
+    await shot("25-tasks-compact");
+    await click(".background-tasks > summary");
+    legacyAutomation = true;
+    await click(".background-tasks > summary");
+    await wait("document.querySelectorAll('.job-row').length === 1");
+    assert.deepEqual(await js(taskLabels), ["Research"]);
     fs.writeFileSync(path.join(dir, "passed.json"), JSON.stringify(report));
     app.exit(0);
   } catch (e) {

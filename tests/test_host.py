@@ -288,6 +288,24 @@ class TestHost(unittest.TestCase):
                     self.assertEqual(self.api("news/1/fetch-body", {})["content"],"Cached body")
                 fetch.assert_called_once()
 
+    def test_recent_screenings(self):
+        self.assertNotIn("screenings", self.api("control/automation", {}))
+        def history():
+            return self.api("control/automation", {"screenings": True})["screenings"]
+        self.assertEqual(history(), [])
+        with IntelligenceDB(self.home/"radar.db") as db:
+            db.record_triage_run({"started_at": "2026-12-29T23:00:00Z"})
+            db.record_triage_run(dict(started_at="2026-12-29T21:00:00Z", batches_failed=1,
+                                      error="batch: HTTP 429 private info", summary="private info"))
+            db.record_triage_run(dict(started_at="2026-12-29T20:00:00Z", batches_ok=2,
+                                      scanned_groups=20, kept_groups=0, dropped_groups=20))
+        failed, empty = history()
+        self.assertEqual(failed["http"], "429")
+        self.assertTrue(failed["failed"])
+        self.assertNotIn("private info", json.dumps(failed))
+        self.assertEqual((empty["scanned_groups"], empty["kept_groups"]), (20, 0))
+        self.assertFalse(empty["failed"])
+
     def test_feed_to_reader(self):
         cli.save_triage_config_overrides(self.home/"TRIAGE_CONFIG.json", {"enabled":True})
         if os.name!="nt":
@@ -308,6 +326,12 @@ class TestHost(unittest.TestCase):
         news=self.api("news")
         self.assertEqual(news["total"],1)
         self.assertEqual(jobs.history(jobs.AUTOMATION)[0]["source"],"radar")
+        tasks = self.api("control/automation", {"screenings": True})
+        run, = tasks["screenings"]
+        self.assertEqual((run["model"], run["scanned_groups"], run["kept_groups"]), ("screen", 1, 1))
+        self.assertTrue(run["wake_triggered"])
+        self.assertFalse(run["failed"])
+        self.assertEqual(tasks["turns"][0]["source"], "radar")
         target=self.home/"post.json"
         target.write_text(json.dumps({"reviews":[{"group_id":1,"decision":"selected","why":"Relevant"}],
             "opportunities":[{"id":"reader","title":"Reader","thesis":"Try offline"}]}))
