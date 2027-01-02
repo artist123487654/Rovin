@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  A self-hosted AI RSS reader and research agent for personalized news filtering and daily briefings.
+</p>
+
+<p align="center">
   <a href="https://github.com/artist123487654/Rovin/releases"><img alt="Release" src="https://img.shields.io/github/v/release/artist123487654/Rovin?include_prereleases&style=flat-square&label=release&color=111111&labelColor=555555"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-111111?style=flat-square&labelColor=555555"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Linux-111111?style=flat-square&labelColor=555555">
@@ -16,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="https://artist123487654.github.io/Rovin/">官网</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#核心能力">核心能力</a> ·
   <a href="#工作原理">工作原理</a> ·
@@ -30,9 +35,9 @@
 
 ---
 
-每天，成千上万条新闻、论文和开源项目更新涌入互联网；真正与你此刻的工作、研究和判断有关的，往往只有寥寥几条。
+开发文档编辑器时，你会想到去研究一款给律师用的 IDE 吗？Rovin 的作者原本没往这个方向想。Agent 在订阅中发现了这款工具，还结合编辑器的需求，指出了几条值得借鉴的技术思路。
 
-**Rovin 是一个由 Agent 驱动的私人信息与研究系统。** 告诉它你正在做什么、关心什么、有哪些问题想持续追踪——它会在后台持续阅读海量来源，筛选真正重要的线索，交叉核对原文，并每天为你编辑成一份干净、克制的私人报纸。
+**Rovin 是一款自托管的 AI RSS 阅读器，内置个人研究 Agent。** 用自然语言告诉它你正在做什么。开启自动采集和研究后，它会从订阅的新闻、论文和开源项目动态中筛选线索，核对原文，整理每日简报，还可以定期回访未解决的问题。
 
 **你不必事先知道该搜索什么，也能发现对自己有价值的信息。**
 
@@ -42,7 +47,7 @@
 
 ### 不止于订阅
 
-传统 RSS 阅读器只负责把信息搬到你面前；Rovin 更进一步，尝试理解每一条信息与你之间的关系。
+在 Windows 或 Linux 上运行主机，用 Windows 桌面端或 Android 客户端阅读同一份报纸。只想读 RSS 原文时，可以跳过模型配置。
 
 <table width="100%">
   <tr>
@@ -91,9 +96,9 @@
   </tr>
 </table>
 
-> **举个例子：** 你重仓关注一家 AI 芯片公司，传统订阅只会盯住这家公司的名字和财报；而 Rovin 看到下游云厂商下调资本开支指引、或上游封装产能排期变化的新闻后，哪怕通篇没提这只股票，也会自动关联你之前的持仓逻辑，写清正反证据，并在下次财报前自动安排复核。
+> 如果你在跟踪一家 AI 芯片公司，可以请 Agent 同时留意下游云厂商的支出计划和上游封装厂的产能变化，记录支持和反驳你判断的证据，在下次财报前复查。
 
-你不需要维护一套复杂的过滤规则。把正在做的事告诉 Agent，剩下的交给它。
+[查看使用案例](docs/use-cases.md) · 从 119 条新闻到 3 条重点和 2 条值得继续研究的线索
 
 ### 你的私人编辑
 
@@ -150,7 +155,7 @@ Rovin 采用**双层模型分工架构**：把「高吞吐初筛」和「深度�
 </p>
 
 - **轻量模型**（如 Qwen Flash、DeepSeek Flash 等）负责每天处理数千条原始新闻，完成相关性过滤、优先级分级与外文标题翻译。
-- **研究 Agent**（如 Codex、Claude Code、Cursor Agent、OpenCode 等）只读取初筛后的少量高价值候选，把推理预算集中在交叉查证、关联历史、撰写简报与安排后续追踪上。
+- **研究 Agent**（如 Codex、Claude Code、Cursor Agent、OpenCode 等）重点查证初筛保留的候选，关联历史、撰写简报、安排后续追踪，也可以回看被过滤的条目。
 
 ---
 
@@ -188,7 +193,7 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      独立移动客户端（深浅双色主题）。扫码配对或通过 Tailscale 连接主机，随时随地阅读与追问。
+      手机端需要连接运行中的 Windows 或 Linux 主机。支持 Tailscale 直连、扫码配对和手动连接。
     </td>
     <td width="33%" valign="top">
       <strong>Linux 主机</strong><br>
@@ -232,11 +237,11 @@ Rovin 采用清晰的 **Host（主机）+ Client（客户端）** 架构。所�
 
 ## 你的数据，你做主
 
-Rovin 完全运行在你自己的设备上，数据归属和模型调用边界清晰可控：
+Rovin 把新闻库保存在你的主机上。使用云模型时，相关内容会发送给你选择的服务商。
 
 - **数据留在你的主机上** — 新闻库、订阅表、个人笔记、收藏与对话全部保存在你指定的主机目录。
 - **自主选择模型与密钥** — 密钥在 Windows 使用系统 DPAPI 加密保护，Linux 严格限定 `0600` 文件权限。
-- **初筛与隐私隔离** — 初筛模型只接收候选新闻、提示词与独立的简短兴趣摘要，完整的「关于我」仅保留在主机，按需供研究 Agent 使用。
+- **初筛与研究分开** — 初筛模型接收候选新闻、提示词与简短的兴趣摘要。研究 Agent 使用的模型还可能读到「关于我」和研究笔记。
 - **自动化完全可控** — 新装默认暂停自动采集，所有采集、初筛、研究与定时计划均可随时暂停或取消。
 - **零门槛起步** — 内置 [20 个高质量公开来源](core/tools/radar/sources.json)，无需配置模型也能立刻开始阅读。
 
@@ -246,7 +251,7 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
 
 ## 快速开始
 
-当前版本：**v0.1.3 Beta** · 前往 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载对应安装包。
+从 [GitHub Releases](https://github.com/artist123487654/Rovin/releases) 下载 Beta 安装包和校验文件。下面以 **v0.1.4-beta** 为例。
 
 <table width="100%">
   <tr>
@@ -260,7 +265,7 @@ Rovin 完全运行在你自己的设备上，数据归属和模型调用边界�
     </td>
     <td width="33%" valign="top">
       <strong>Linux 主机</strong><br>
-      克隆仓库后运行 <code>bash install.sh --user</code> 或 <code>sudo bash install.sh</code>，详见 <a href="docs/install.md#linux-主机">安装指南</a>。
+      在仓库根目录运行 <code>bash install.sh --user --source "$PWD"</code> 试用。常驻服务与远程访问见 <a href="docs/install.md#linux-主机">安装指南</a>。
     </td>
   </tr>
 </table>

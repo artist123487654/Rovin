@@ -1,0 +1,30 @@
+# Rovin
+
+> Rovin is an open-source, self-hosted AI RSS reader and personal research agent. It filters news using natural language preferences, checks original sources and prepares personalized daily briefings.
+
+Host the library on Windows or Linux. Windows includes a desktop client and a host. Android is a client and needs a running host. Linux runs the host service. The interface and host output support English and Simplified Chinese.
+
+Reading original feeds works without AI. Automatic collection starts paused. AI filtering and research require separate configuration. Cloud providers may receive article text, interests or research context. The beta can miss stories or leave mixed-language headlines untranslated.
+
+## Evaluate Rovin
+
+- [English overview](https://raw.githubusercontent.com/artist123487654/Rovin/main/README.en.md): Capabilities, platform choices, operating costs and first setup.
+- [Use cases](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/use-cases.en.md): A developer’s discovery and a live test using a fictional reader profile.
+- [Costs and troubleshooting](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/faq.en.md): Sample model usage, storage estimates and common issues.
+- [Data and privacy](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/privacy.en.md): Local storage, credentials and which data may reach model providers.
+
+## Install and operate
+
+- [Agent runbook](https://raw.githubusercontent.com/artist123487654/Rovin/main/AGENTS.en.md): Read before installing or upgrading. Detect existing data, back it up and verify connectivity.
+- [Releases](https://github.com/artist123487654/Rovin/releases): Include prereleases when looking for the Windows installer, Android APK, Linux archive and checksums.
+- [Installation guide](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/install.en.md): Install, connect devices, upgrade and restore backups.
+- [User guide](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/guide.en.md): Configure feeds, screening interests, model providers, language and scheduled research.
+
+## Optional
+
+- [Website](https://artist123487654.github.io/Rovin/en/): English product homepage.
+- [Architecture](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/architecture.en.md): Components, data flow and development.
+- [Changelog](https://raw.githubusercontent.com/artist123487654/Rovin/main/docs/changelog.en.md): Changes by version.
+- [MIT license](https://raw.githubusercontent.com/artist123487654/Rovin/main/LICENSE)
+- [Simplified Chinese overview](https://raw.githubusercontent.com/artist123487654/Rovin/main/README.md)
+- [Simplified Chinese agent runbook](https://raw.githubusercontent.com/artist123487654/Rovin/main/AGENTS.md)

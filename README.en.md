@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="https://artist123487654.github.io/Rovin/en/">Website</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#core-capabilities">Core Capabilities</a> ·
   <a href="#how-it-works">How It Works</a> ·
@@ -31,9 +32,9 @@
 
 ---
 
-Thousands of articles, papers, and open-source releases land on the internet every day. Only a handful actually matter to what you are building, researching, or deciding right now.
+Would you look at an IDE for lawyers while building a document editor? Rovin’s developer hadn’t thought to. The agent spotted one in the feeds and pointed out technical ideas worth exploring for the editor.
 
-**Rovin is an agent-driven personal intelligence and reading system.** Tell it what you are working on, what you care about, and which open questions deserve follow-up. It reads across your sources in the background, surfaces meaningful leads, cross-checks original reporting, and edits a calm, focused newspaper just for you.
+**Rovin is a self-hosted AI RSS reader with a personal research agent.** Describe your project and news filtering preferences in plain language. Once you enable automation, Rovin screens your feeds for relevant news, papers and open-source releases. The agent checks original sources, prepares a personalized daily briefing and can schedule follow-ups on open questions.
 
 **Discover what matters before you know what to search for.**
 
@@ -43,7 +44,7 @@ Thousands of articles, papers, and open-source releases land on the internet eve
 
 ### Beyond Subscriptions
 
-Traditional RSS readers collect feeds and leave the reading to you. Rovin goes further by understanding how incoming information connects to your context.
+Host Rovin on Windows or Linux and read the same newspaper on Windows and Android. You can also read the original RSS articles without configuring a model.
 
 <table width="100%">
   <tr>
@@ -92,9 +93,9 @@ Traditional RSS readers collect feeds and leave the reading to you. Rovin goes f
   </tr>
 </table>
 
-> **Example:** Suppose you hold a major position in an AI chipmaker. A keyword feed only watches the ticker and earnings headlines. When Rovin spots a cloud provider trimming capex guidance or an upstream packaging capacity shift—even without mentioning the stock—it connects the signal to your thesis, lays out both supporting and counter-evidence, and schedules a re-check before next earnings.
+> Following a chipmaker? Ask the agent to watch for changes in cloud providers’ spending plans and chip packaging capacity, record evidence for and against your assumptions, and check again before the next earnings report.
 
-You don't have to maintain complex filter rules. Tell the agent what you're working on and let it handle the rest.
+[See Rovin in use](docs/use-cases.en.md) · How one test run turned 119 articles into three highlights and two leads.
 
 ### Your Personal Editor
 
@@ -151,7 +152,7 @@ Rovin separates **high-throughput screening** from **deep research**, assigning 
 </p>
 
 - **Lightweight models** (e.g., Qwen Flash, DeepSeek Flash) process thousands of candidate stories per day for relevance filtering, priority grading, and title translation.
-- **Research agents** (Codex, Claude Code, Cursor Agent, OpenCode) only inspect the small set of high-signal candidates, spending reasoning budget on verification, synthesis, and follow-up.
+- **Research agents** (Codex, Claude Code, Cursor Agent, OpenCode) investigate the shortlist, check sources, write the briefing and plan follow-ups. They can also review articles the first pass dropped.
 
 ---
 
@@ -185,11 +186,11 @@ Rovin uses a clean **Host + Client** architecture. Every client connects to your
   <tr>
     <td width="33%" valign="top">
       <strong>Windows 10/11 x64</strong><br>
-      Desktop client + built-in local host. Ready out of the box; host stays available for mobile after closing the window.
+      Desktop client and built-in host. The host stays available to your phone after you close the window.
     </td>
     <td width="33%" valign="top">
       <strong>Android</strong><br>
-      Standalone mobile client (light &amp; dark themes). Pair via QR code or connect over Tailscale anywhere.
+      Mobile client. Connect to a running Windows or Linux host via Tailscale, a QR invite or manual HTTPS setup.
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>
@@ -233,11 +234,11 @@ The built-in **Activity** view breaks down token usage across screening, automat
 
 ## Your Data. Your Rules.
 
-Rovin runs entirely on your own hardware, with clear data and model boundaries:
+Rovin stores your library on your own host. If you use cloud models, they receive the content needed for their tasks.
 
 - **Self-hosted by default** — News, feeds, notes, bookmarks, and chats live on your host.
 - **Bring your own keys** — Protected by Windows DPAPI on desktop and `0600` file permissions on Linux.
-- **Privacy boundary for screening** — The screening model only sees candidate stories, prompts, and a separate short interest summary; your full *About Me* stays on the host for your research agent.
+- **Separate contexts** — Screening uses candidate stories, prompts and a short interest summary. The research provider may also receive your *About Me* profile and notes.
 - **Explicit automation controls** — Automatic collection starts paused on fresh installs; every job can be paused or canceled anytime.
 - **Works without AI** — Ships with [20 starter public feeds](core/tools/radar/sources.json) so you can start reading immediately.
 
@@ -247,7 +248,7 @@ See [Data & Privacy](docs/privacy.en.md) for full details.
 
 ## Quick Start
 
-Current release: **v0.1.3 Beta** · Download from [GitHub Releases](https://github.com/artist123487654/Rovin/releases).
+Download the beta installers and checksums from [GitHub Releases](https://github.com/artist123487654/Rovin/releases). The examples below use **v0.1.4-beta**.
 
 <table width="100%">
   <tr>
@@ -261,7 +262,7 @@ Current release: **v0.1.3 Beta** · Download from [GitHub Releases](https://gith
     </td>
     <td width="33%" valign="top">
       <strong>Linux Host</strong><br>
-      Run <code>bash install.sh --user</code> or <code>sudo bash install.sh</code> from the repo root (<a href="docs/install.en.md#linux-host">install guide</a>).
+      Try <code>bash install.sh --user --source "$PWD"</code> from the repo root. See the <a href="docs/install.en.md#linux-host">install guide</a> for service and remote access options.
     </td>
   </tr>
 </table>
